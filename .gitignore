@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# SSL/TLS certificates and private keys
+certs/*.pem
+certs/*.crt
+certs/*.key
+certs/*.pfx
+certs/*.p12
+
+# Runtime logs & temporary reports
+logs/
+*.log
+check-repo.js
+
+# Temporary media & AI processing artifacts
+*.tmp.mp4
+ai_tmp/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

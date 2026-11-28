@@ -1,0 +1,57 @@
+<!--
+  @file views/archive.html
+  @copyright 2026 Sergey Sergeev
+  @license Apache-2.0
+
+  SPDX-License-Identifier: Apache-2.0
+-->
+<% layout('./layouts/main') %>
+
+<!-- Page header and archive search form -->
+<div class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  <h1 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2"><i class="fa-solid fa-box-archive text-blue-500"></i><%= it.t('history.archiveTitle') %></h1>
+
+  <form action="/archive" method="GET" class="flex items-center gap-2 w-full sm:w-96">
+    <input
+      type="text"
+      name="search"
+      value="<%= it.pagination.search %>"
+      placeholder="<%= it.t('history.searchPlaceholder') %>"
+      class="flex-1 px-3 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+    />
+    <button type="submit" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer"><%= it.t('history.searchBtn') %></button>
+  </form>
+</div>
+
+<!-- Paginated recordings archive table -->
+<div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full text-left border-collapse text-sm">
+      <thead class="bg-slate-50/80 dark:bg-slate-950/50 text-xs uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800">
+        <tr>
+          <th class="px-4 py-3 font-semibold"><%= it.t('history.colTime') %></th>
+          <th class="px-4 py-3 font-semibold"><%= it.t('history.colConference') %></th>
+          <th class="px-4 py-3 font-semibold"><%= it.t('history.colStatuses') %></th>
+          <th class="px-4 py-3 font-semibold"><%= it.t('history.colRetention') %></th>
+          <th class="px-4 py-3 font-semibold text-right"><%= it.t('history.colActions') %></th>
+        </tr>
+      </thead>
+      <tbody id="archive-table-body" class="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+        <% if (it.history && it.history.length > 0) { %> <% it.history.forEach(item => { %> <%~ include('./partials/history_row', { ...it, item, showRetention: true, showLock: true }) %> <% }) %> <% } else { %>
+        <tr>
+          <td colspan="5" class="px-4 py-8 text-center text-xs text-slate-400"><%= it.t('history.notFound') %></td>
+        </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination controls -->
+  <% if (it.pagination.totalPages > 1) { %>
+  <div class="px-4 py-3 border-t border-slate-200/80 dark:border-slate-800 flex justify-center gap-1">
+    <% for (let i = 1; i <= it.pagination.totalPages; i++) { %>
+    <a href="/archive?search=<%= encodeURIComponent(it.pagination.search) %>&page=<%= i %>" class="px-3 py-1 rounded-lg text-xs font-semibold <%= it.pagination.currentPage === i ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' %>"><%= i %></a>
+    <% } %>
+  </div>
+  <% } %>
+</div>

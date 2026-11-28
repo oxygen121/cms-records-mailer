@@ -1,0 +1,45 @@
+<!--
+  @file views/partials/ai_modal.html
+  @copyright 2026 Sergey Sergeev
+  @license Apache-2.0
+
+  SPDX-License-Identifier: Apache-2.0
+-->
+<div id="ai-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+  <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+    <!-- Modal header with meeting title and close button -->
+    <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 text-xs font-mono text-purple-600 dark:text-purple-400 mb-0.5">
+          <i class="fa-solid fa-brain"></i>
+          <span><%= it.t('aiModal.badge') %></span>
+        </div>
+        <h3 id="ai-modal-title" class="text-base font-bold text-slate-900 dark:text-white truncate"><%= it.t('aiModal.loadingTitle') %></h3>
+      </div>
+      <button type="button" data-action="close-ai" class="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800 transition-colors cursor-pointer" title="<%= it.t('aiModal.close') %>">
+        <i class="fa-solid fa-xmark text-lg"></i>
+      </button>
+    </div>
+
+    <!-- Tab switcher (Summary vs. Full Transcript) and clipboard copy action -->
+    <div class="px-6 pt-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 bg-slate-50/50 dark:bg-slate-950/30">
+      <div class="flex gap-4">
+        <button type="button" id="tab-btn-summary" data-action="switch-ai-tab" data-tab="summary" class="pb-2.5 text-xs font-semibold border-b-2 border-purple-600 text-purple-600 dark:text-purple-400 dark:border-purple-400 cursor-pointer">
+          <i class="fa-solid fa-list-check mr-1.5"></i><%= it.t('aiModal.tabSummary') %>
+        </button>
+        <button type="button" id="tab-btn-transcript" data-action="switch-ai-tab" data-tab="transcript" class="pb-2.5 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer">
+          <i class="fa-solid fa-align-left mr-1.5"></i><%= it.t('aiModal.tabTranscript') %>
+        </button>
+      </div>
+      <button type="button" data-action="copy-ai" class="mb-2 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-200/70 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition-colors cursor-pointer">
+        <i class="fa-regular fa-copy mr-1"></i><%= it.t('aiModal.copy') %>
+      </button>
+    </div>
+
+    <!-- Scrollable content panes -->
+    <div class="p-6 overflow-y-auto flex-1 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+      <div id="ai-tab-summary" class="whitespace-pre-wrap font-sans"></div>
+      <div id="ai-tab-transcript" class="hidden whitespace-pre-wrap font-mono text-xs text-slate-600 dark:text-slate-300"></div>
+    </div>
+  </div>
+</div>

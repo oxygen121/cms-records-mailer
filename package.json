@@ -1,0 +1,31 @@
+{
+  "name": "cms-records-mailer",
+  "version": "3.0.0",
+  "description": "CMS Recording Manager & Local AI Summarizer",
+  "main": "server.js",
+  "scripts": {
+    "dev": "nodemon server.js",
+    "prep2gitHub": "node prepare-repo.js"
+  },
+  "keywords": [],
+  "author": "Sergey Sergeev",
+  "license": "Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "eta": "^4.6.0",
+    "express": "^5.2.1",
+    "express-session": "^1.19.0",
+    "fast-xml-parser": "^5.3.4",
+    "mongodb": "^7.5.0",
+    "morgan": "^1.10.1",
+    "node-cron": "^4.6.0",
+    "nodemailer": "^8.0.0",
+    "socket.io": "^4.8.3",
+    "undici": "^6.23.0",
+    "winston": "^3.19.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.11"
+  }
+}

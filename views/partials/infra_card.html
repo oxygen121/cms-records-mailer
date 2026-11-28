@@ -1,0 +1,50 @@
+<!--
+  @file views/partials/infra_card.html
+  @copyright 2026 Sergey Sergeev
+  @license Apache-2.0
+
+  SPDX-License-Identifier: Apache-2.0
+-->
+<div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-xs p-5">
+  <!-- Panel header with live active recordings counter -->
+  <div class="flex items-center justify-between mb-4">
+    <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"><i class="fa-solid fa-server text-blue-500 mr-1.5"></i><%= it.t('infra.title') %></h2>
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400"> <%= it.t('infra.active') %>: <span id="active-count"><%= (it.recordings && it.recordings.length) || 0 %></span> </span>
+  </div>
+
+  <!-- Infrastructure server cards (updated dynamically via Socket.IO) -->
+  <div id="servers-container" class="space-y-2.5">
+    <% it.servers.forEach(srv => { %>
+    <div class="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800/80" id="card-<%= srv.id %>">
+      <div class="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate mb-2"><i class="fa-solid fa-server text-slate-400 mr-1.5"></i><%= srv.name %></div>
+      <div class="flex flex-wrap gap-1.5" id="services-container-<%= srv.id %>">
+        <!-- Database replication / local MongoDB status badge -->
+        <% let dotColor = 'bg-rose-500'; let dbText = 'DB (BACKUP)'; if (srv.isMongoElement) { dotColor = srv.isDatabaseOnline ? 'bg-emerald-500' : 'bg-rose-500'; dbText = 'DATABASE (LOCAL)'; } else if (!srv.hasDatabase) { dotColor = 'bg-slate-400'; dbText = 'NO DB'; } else if (srv.isDatabaseOnline) { dotColor =
+        'bg-emerald-500'; dbText = srv.isDatabasePrimary ? 'DB (PRIMARY)' : 'DB (BACKUP)'; } %>
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+          <span id="db-dot-<%= srv.id %>" class="w-1.5 h-1.5 rounded-full <%= dotColor %>"></span>
+          <span id="db-text-<%= srv.id %>"><%= dbText %></span>
+        </span>
+
+        <!-- Call Bridges and Web Bridges status badges for CMS cluster nodes -->
+        <% if (!srv.isMongoElement) { %>
+        <span id="cb-list-<%= srv.id %>" class="inline-flex flex-wrap gap-1.5">
+          <% (srv.callBridges || []).forEach(cb => { %>
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+            <span class="w-1.5 h-1.5 rounded-full <%= cb.status === 'online' ? 'bg-emerald-500' : 'bg-rose-500' %>"></span><%= cb.name %>
+          </span>
+          <% }) %>
+        </span>
+        <span id="wb-list-<%= srv.id %>" class="inline-flex flex-wrap gap-1.5">
+          <% (srv.webBridges || []).forEach(wb => { %>
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+            <span class="w-1.5 h-1.5 rounded-full <%= wb.status === 'online' ? 'bg-emerald-500' : 'bg-rose-500' %>"></span><%= wb.name %>
+          </span>
+          <% }) %>
+        </span>
+        <% } %>
+      </div>
+    </div>
+    <% }) %>
+  </div>
+</div>
