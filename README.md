@@ -18,7 +18,7 @@ Automated post-processing system for **Cisco Meeting Server (CMS)** video and au
 - **Real-Time CDR Event Reception:** tracks recording start (`recordingStart`) and end (`recordingEnd`) events from CMS Call Bridge.
 - **Single-Pass Media Optimization (FFmpeg):** remuxes MP4 files with the `faststart` flag for instant online browser playback while simultaneously splitting the audio track into 15-minute WAV chunks (16 kHz, Mono).
 - **Local Speech Recognition (whisper.cpp):** sequential transcription of multi-hour meetings with timecode insertion.
-- **Map-Reduce Summary Generation (llama.cpp):** automatically splits long transcripts into semantic blocks and extracts key points, decisions, and action items using a local LLM (e.g., Gemma 2 9B). Flexible prompt configuration via `src/services/prompts.json` without restarting the server.
+- **Map-Reduce Summary Generation (llama.cpp):** automatically splits long transcripts into semantic blocks and extracts key points, decisions, and action items using a local LLM (e.g., Gemma 2 9B).
 - **Two-Stage Email Delivery (Nodemailer + Eta):**
   1. Instant email with links to watch online and download the video immediately after recording completion.
   2. Second email with the generated AI minutes in the email body and the full transcript attached (`_transcript.txt`).
