@@ -29,8 +29,15 @@ Automated post-processing system for **Cisco Meeting Server (CMS)** video and au
   - Audit log of video file views and downloads.
   - **Multi-Language Support (i18n):** Automatic browser language detection (`Accept-Language`) with an interactive navbar switcher (`EN`, `RU`, `ES`) and extensible JSON dictionaries (`public/locales/*.json`) covering the Web UI, HTML email templates, server logs, and Map-Reduce LLM prompts (`APP_LANG`).
 
-
 ---
+
+## Screenshots
+<img width="1700" height="895" alt="Снимок экрана — 2026-11-29 в 01 12 55" src="https://github.com/user-attachments/assets/f3141910-68dc-44b6-bbf9-cae7d41bfbd5" />
+<img width="1700" height="890" alt="Снимок экрана — 2026-11-29 в 01 13 55" src="https://github.com/user-attachments/assets/ce0081c9-1c63-4706-a7a5-b623dfdd38d7" />
+<img width="1701" height="880" alt="Снимок экрана — 2026-11-29 в 01 23 39" src="https://github.com/user-attachments/assets/d74dc31c-c4d4-46e2-a302-eccf14e8c93f" />
+<img width="500" height="500" alt="Снимок экрана — 2026-11-29 в 01 24 42" src="https://github.com/user-attachments/assets/90f1e577-925b-42a4-9bc3-005eaa70d3a0" />
+
+
 
 ## Stack & Architecture
 
