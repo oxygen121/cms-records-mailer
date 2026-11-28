@@ -6,6 +6,9 @@
 [![MongoDB](https://img.shields.io/badge/MongoDB-8.0-green.svg)](https://mongodb.com)
 [![Whisper.cpp](https://img.shields.io/badge/Whisper.cpp-black.svg)](https://github.com/ggerganov/whisper.cpp)
 [![Llama.cpp](https://img.shields.io/badge/Llama.cpp-black.svg)](https://github.com/ggerganov/llama.cpp)
+
+---
+
 Automated post-processing system for **Cisco Meeting Server (CMS)** video and audio conference recordings with fully local speech transcription and structured meeting summary (minutes) generation without sending data to cloud services.
 
 ---
@@ -40,11 +43,6 @@ Automated post-processing system for **Cisco Meeting Server (CMS)** video and au
 
 ---
 
-## Project Structure
-
-## Project Structure
-
-```text
 ## Project Structure
 
 ```text
@@ -294,6 +292,7 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/whisper.cpp
+
 # Specify the primary language explicitly (-l en, -l ru, -l es).
 # You can use "-l auto", but automatic language detection increases processing time.
 ExecStart=/opt/whisper.cpp/build/bin/whisper-server -m /mnt/records/ai_models/ggml-large-v3-turbo-q8_0.bin --host 127.0.0.1 --port 8080 -t 6 -l en
@@ -325,7 +324,7 @@ systemctl enable --now whisper.service llama.service
 
 ```
 
-### 7. Node.js (nvm) и PM2
+### 7. Node.js (nvm) & PM2
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash
@@ -357,7 +356,7 @@ pm2 startup systemd
 pm2 save
 
 ```
-### 8. Проверка после установки
+### 8. Post-Installation Verification
 
 ```bash
 systemctl status whisper llama mongod
@@ -367,8 +366,8 @@ curl http://127.0.0.1:8081/health
 mongosh --host 127.0.0.1 --authenticationDatabase admin \
   -u "${MONGO_USER}" -p "${MONGO_PASS}" --eval "db.stats()"
 ```
-## Лицензия
+## License
 
 Copyright 2026 Sergey Sergeev.
 
-Распространяется под лицензией **Apache License, Version 2.0**. Подробности в файле [LICENSE](LICENSE).
+Distributed under the **Apache License, Version 2.0**. See the `LICENSE` file for details.
