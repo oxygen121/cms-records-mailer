@@ -37,6 +37,9 @@ const transporter = nodemailer.createTransport({
   ignoreTLS: true,
   auth: false,
   pool: true,
+  connectionTimeout: 15000,
+  greetingTimeout: 15000,
+  socketTimeout: 60000,
   maxConnections: 5,
   maxMessages: 100,
 })
@@ -80,30 +83,13 @@ export async function sendRecordingEmail(to, networkPath, confName, ownerMissing
 
     try {
       logger.tInfo('logs.smtpConnect', { to: recipientsLabel })
-      await transporter.sendMail(mailOptions)
+      const info = await transporter.sendMail(mailOptions)
+      if (info.rejected?.length || !info.accepted?.length) throw new Error('SMTP recipient rejected')
       logger.tInfo('logs.smtpSuccess', { to: recipientsLabel })
     } catch (err) {
       logger.tError('logs.smtpError', { to: recipientsLabel, err: err.message })
 
-      // Reroute notification to administrators when user delivery fails
-      if (!ownerMissing && adminEmails.length > 0) {
-        logger.tInfo('logs.smtpFallback', { admins: adminEmails.join(', ') })
-        const fallbackOptions = {
-          ...mailOptions,
-          to: adminEmails,
-          subject: `${emailT('emails.fallbackSubjectPrefix')} ${mailOptions.subject}`,
-          text: emailT('emails.fallbackText', { userName, recipients: recipientsLabel, confName, duration, networkPath }),
-        }
-
-        try {
-          await transporter.sendMail(fallbackOptions)
-          logger.info('✅ [MAIL FALLBACK SUCCESS] Notification successfully rerouted to administrators.')
-        } catch (fErr) {
-          logger.error(`💀 [MAIL FATAL] Failed to deliver fallback email to administrators: ${fErr.message}`)
-          throw fErr
-        }
-      }
-      throw err // Owner delivery failed, even if an administrator received a fallback notice.
+      throw err
     }
   } catch (e) {
     logger.error(`❌ [MAIL ERROR] ${e.message}`)

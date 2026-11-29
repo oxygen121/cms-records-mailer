@@ -1,0 +1,13 @@
+services:
+  whisper:
+    image: ${WHISPER_IMAGE:?Set tested whisper.cpp server image}
+    restart: unless-stopped
+    command: ["-m", "/models/whisper.bin", "--host", "0.0.0.0", "--port", "8080", "-t", "${WHISPER_THREADS:-6}", "-l", "${WHISPER_LANGUAGE:-ru}", "-ng"]
+    volumes:
+      - ./models:/models:ro
+  llama:
+    image: ${LLAMA_IMAGE:?Set tested llama.cpp server image}
+    restart: unless-stopped
+    command: ["-m", "/models/llama.gguf", "--host", "0.0.0.0", "--port", "8081", "-t", "${LLAMA_THREADS:-6}", "-c", "${LLAMA_CONTEXT:-8192}", "-ngl", "0"]
+    volumes:
+      - ./models:/models:ro

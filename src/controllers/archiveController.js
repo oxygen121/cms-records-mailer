@@ -109,24 +109,9 @@ export async function resendMail(req, res) {
     const entry = await dbCollection.findOne({ id: recId })
     if (!entry) return res.status(404).send('Recording not found in archive')
 
-    await broadcastMailStatusUpdate(dbCollection, recId, 'pending')
-
-    const viewUrl = entry.path
-    const downloadUrl = `${viewUrl}?download=1`
-    const safeRecipient = entry.recipient || ''
-    const userName = safeRecipient.includes('@') ? safeRecipient.split('@').at(0) : 'Colleague'
-    const ownerMissing = safeRecipient.includes(process.env.SMTP_ADMINS || 'admin')
-
-    // Dispatch email asynchronously after returning HTTP 200 to the UI
-    sendRecordingEmail(safeRecipient, viewUrl, entry.name, ownerMissing, entry.duration, userName, entry.fileSize, downloadUrl)
-      .then(async () => {
-        logger.info(`🔄 [MAIL RESEND SUCCESS] Email re-delivered for recording: ${recId}`)
-        await broadcastMailStatusUpdate(dbCollection, recId, 'success')
-      })
-      .catch(async (err) => {
-        logger.error(`❌ [MAIL RESEND ERROR] Re-delivery failed: ${err.message}`)
-        await broadcastMailStatusUpdate(dbCollection, recId, 'failed')
-      })
+    const queued = await dbCollection.updateOne({id:recId,mailStatus:{$ne:'processing'}},{$set:{mailStatus:'pending',mailAttempts:0,mailNext:new Date()}})
+    if (!queued.matchedCount) return res.sendStatus(409)
+    global.io?.emit('update_mail_status',{id:recId,mailStatus:'pending'})
 
     res.sendStatus(200)
   } catch (err) {

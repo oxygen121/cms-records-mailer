@@ -43,14 +43,16 @@ async function initMongo() {
     await mongoClient.connect()
     const db = mongoClient.db(dbName)
     dbCollection = db.collection('history')
+    await dbCollection.createIndex({ id: 1 }, { unique: true })
     global.dbCollection = dbCollection
     logger.info('📦 [MongoDB] Successfully connected and authenticated to database')
   } catch (err) {
     logger.error(`❌ [MongoDB Error] Connection/authentication failed: ${err.message}`)
+    throw err
   }
 }
 
-initMongo()
+export const dbReady = initMongo()
 
 /**
  * Returns the active `history` MongoDB collection instance.
@@ -107,11 +109,7 @@ export async function saveToArchive(historyEntry) {
     throw new Error('Database not initialized')
   }
   try {
-    const result = await dbCollection.insertOne({
-      ...historyEntry,
-      timestamp: new Date(),
-      isLocked: false, // New entries are unlocked by default and eligible for 30-day auto-cleanup
-    })
+    const result = await dbCollection.updateOne({id:historyEntry.id}, {$setOnInsert:{...historyEntry,timestamp:historyEntry.timestamp || new Date(),isLocked:true}}, {upsert:true})
     logger.info('📦 [MongoDB] Recording entry saved to archive')
     return result
   } catch (err) {

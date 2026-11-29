@@ -44,7 +44,7 @@ export async function waitForFileReady(filePath, maxAttempts = 15) {
     await new Promise((resolve) => setTimeout(resolve, 2000))
   }
 
-  return previousSize > 0 ? previousSize : 0
+  return 0
 }
 
 /**

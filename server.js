@@ -21,7 +21,9 @@ import session from 'express-session'
 import { auditMiddleware } from './src/utils/auditMiddleware.js'
 import { i18nMiddleware } from './src/utils/i18n.js'
 import logger from './src/utils/logger.js'
-import { handleCdrRecord } from './src/cdrProcessor.js'
+import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
+import { startDurableWorkers } from './src/services/durableWorkers.js'
+import { dbReady, isMongoAlive } from './src/utils/db.js'
 import webRoutes from './src/routes/webRoutes.js'
 import { beginOidc, finishOidc, oidcEnabled } from './src/services/oidc.js'
 import { serveRecording, myRecordings } from './src/controllers/recordingController.js'
@@ -71,7 +73,7 @@ const sessionMiddleware = session({
     },
   })
 app.use(sessionMiddleware)
-app.get('/healthz', (req, res) => res.sendStatus(200))
+app.get('/healthz', async (req, res) => res.sendStatus(await isMongoAlive() ? 200 : 503))
 
 // Expose current AI service health status to all Eta templates
 app.use((req, res, next) => {
@@ -130,10 +132,11 @@ cdrApp.post('/', async (req, res) => {
     const xml = parser.parse(req.body)
     const records = [xml.records?.record].flat().filter(Boolean)
     for (const record of records) {
-      handleCdrRecord(record, global.io)
+      await handleCdrRecord(record, global.io)
     }
   } catch (e) {
-    logger.error(`❌ XML parsing error in cdrApp: ${e.message}`)
+    logger.error(`❌ CDR persistence error: ${e.message}`)
+    return res.sendStatus(503)
   }
   res.sendStatus(200)
 })
@@ -146,6 +149,9 @@ global.io = new Server(webServer)
 global.io.engine.use(sessionMiddleware)
 global.io.use((socket, next) => socket.request.session?.isAdmin ? next() : next(new Error('Unauthorized')))
 app.set('io', global.io)
+await dbReady
+await startCdrWorker(global.io)
+await startDurableWorkers(global.io)
 startHealthCheck(global.io)
 startAiHealthCheck(global.io)
 

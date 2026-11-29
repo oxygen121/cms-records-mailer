@@ -29,6 +29,7 @@ export async function transcribeAudioChunk(wavPath) {
   formData.append('temperature', '0.0')
 
   const response = await fetch(WHISPER_URL, {
+    signal: AbortSignal.timeout(3600000),
     method: 'POST',
     body: formData,
   })

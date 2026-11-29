@@ -111,7 +111,7 @@ async function processNextJob() {
  * @param {string} chunksDir - Directory containing segmented `.wav` files.
  * @returns {Promise<string>} Combined timestamped transcript.
  */
-async function transcribeDirectoryChunks(recId, chunksDir) {
+export async function transcribeDirectoryChunks(recId, chunksDir) {
   const files = (await fsp.readdir(chunksDir)).filter((f) => f.endsWith('.wav')).sort()
 
   if (files.length === 0) {

@@ -27,3 +27,5 @@ ai_tmp/
 Thumbs.db
 .vscode/
 .idea/
+
+models/

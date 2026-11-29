@@ -60,6 +60,7 @@ function splitTextIntoBlocks(text, maxChars) {
  */
 async function requestCompletion(userPrompt) {
   const response = await fetch(LLAMA_URL, {
+    signal: AbortSignal.timeout(3600000),
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
