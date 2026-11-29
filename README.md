@@ -9,7 +9,7 @@
 
 ---
 
-Automated post-processing system for **Cisco Meeting Server (CMS)** video and audio conference recordings with fully local speech transcription and structured meeting summary (minutes) generation without sending data to cloud services.
+Automated post-processing system for [**Cisco Meeting Server (CMS)**](https://www.cisco.com/c/en/us/products/conferencing/meeting-server/index.html) video and audio conference recordings with fully local speech transcription and structured meeting summary (minutes) generation without sending data to cloud services.
 
 ---
 
@@ -19,10 +19,10 @@ Automated post-processing system for **Cisco Meeting Server (CMS)** video and au
 - **Single-Pass Media Optimization (FFmpeg):** remuxes MP4 files with the `faststart` flag for instant online browser playback while simultaneously splitting the audio track into 15-minute WAV chunks (16 kHz, Mono).
 - **Local Speech Recognition (whisper.cpp):** sequential transcription of multi-hour meetings with timecode insertion.
 - **Map-Reduce Summary Generation (llama.cpp):** automatically splits long transcripts into semantic blocks and extracts key points, decisions, and action items using a local LLM (e.g., Gemma 2 9B).
-- **Two-Stage Email Delivery (Nodemailer + Eta):**
+- **Two-Stage Email Delivery ([Nodemailer](https://github.com/nodemailer/nodemailer.git) + [Eta](https://eta.js.org/)):**
   1. Instant email with links to watch online and download the video immediately after recording completion.
   2. Second email with the generated AI minutes in the email body and the full transcript attached (`_transcript.txt`).
-- **Real-Time Web Interface (Tailwind CSS v4 + Socket.IO):**
+- **Real-Time Web Interface ([Tailwind CSS v4](https://tailwindcss.com/blog/tailwindcss-v4) + [Socket.IO](https://github.com/socketio/socket.io.git)):**
   - Monitoring of the CMS cluster (Call Bridge, Web Bridge, Database) and local AI services.
   - Recording archive with search, auto-deletion freeze (Retention Policy), and manual email resending.
   - Viewing AI summaries and full transcripts in a modal window.
