@@ -1,0 +1,1 @@
+document.getElementById('smtp-check')?.addEventListener('click',async e=>{const btn=e.currentTarget,out=document.getElementById('smtp-result');btn.disabled=true;out.textContent='Проверка…';try{const r=await fetch('/operations/diagnostics/smtp',{method:'POST'});const d=await r.json();out.textContent=d.message}catch{out.textContent='Ошибка запроса'}finally{btn.disabled=false}})

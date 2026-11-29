@@ -1,48 +1,62 @@
-import path from 'node:path'
-import fs from 'node:fs/promises'
-import { getHistoryCollection } from '../utils/db.js'
+import { getHistoryCollection, mongoClient } from '../utils/db.js'
 import { logFileAccess } from '../utils/auditRepository.js'
 import { oidcEnabled } from '../services/oidc.js'
-
-const storage = process.env.RECORDER_STORAGE_PATH || '/mnt/records/spaces/'
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export function authorized(entry, session) {
-  if (session?.isAdmin) return true
-  const email = session?.user?.email
-  if (!email || entry.ownerMissing !== false) return false
-  return (entry.accessEmails || []).includes(email)
+import { resolveMedia } from '../cdrProcessor.js'
+import { authorized,normalizeEmail,escapeRegex } from '../utils/recordingAccess.js'
+import { makeDocx } from '../utils/docxExport.js'
+export {authorized}
+const signedIn=req=>Boolean(req.session?.user||req.session?.isAdmin)
+function requireLogin(req,res){if(signedIn(req))return true;res.redirect(oidcEnabled?'/auth/oidc?returnTo='+encodeURIComponent(req.originalUrl):'/login');return false}
+async function entryFor(req,res){
+ if(!requireLogin(req,res))return null
+ const db=getHistoryCollection()
+ if(!db){res.sendStatus(503);return null}
+ const entry=await db.findOne({id:req.params.id})
+ if(!entry||!authorized(entry,req.session)){res.sendStatus(404);return null}
+ return entry
 }
-export async function serveRecording(req,res,next) {
-  if (!req.session?.user && !req.session?.isAdmin) {
-    if (oidcEnabled) return res.redirect('/auth/oidc?returnTo='+encodeURIComponent(req.originalUrl))
-    return res.redirect('/login')
-  }
-  const db = getHistoryCollection()
-  if (!db) return res.sendStatus(503)
-  const entry = await db.findOne({id:req.params.id})
-  if (!entry || !authorized(entry,req.session)) return res.sendStatus(404)
-  if (!uuid.test(entry.coSpaceId || '') || typeof entry.fileName !== 'string' || path.basename(entry.fileName)!==entry.fileName || !/\.mp4$/i.test(entry.fileName)) return res.sendStatus(404)
-  const root = await fs.realpath(storage)
-  let file
-  try { file = await fs.realpath(path.join(root,entry.coSpaceId,entry.fileName)) } catch { return res.sendStatus(404) }
-  if (!file.startsWith(root+path.sep)) return res.sendStatus(404)
-  const download = req.query.download === '1'
-  res.set('Cache-Control','private, no-store')
-  res.set('Content-Type','video/mp4')
-  if (download) res.attachment(entry.fileName)
-  const range = req.headers.range || ''
-  if (!range || range.startsWith('bytes=0-')) void logFileAccess({coSpaceId:entry.coSpaceId,fileName:entry.fileName,confName:entry.name,ip:req.ip,action:download?'download':'view',actor:req.session.user?.email || 'local-admin'})
-  res.sendFile(file,err=>{if(err)next(err)})
+export async function recordingPage(req,res,next){
+ if(req.query.download==='1')return serveRecording(req,res,next)
+ const entry=await entryFor(req,res);if(!entry)return
+ res.render('recording',{entry})
 }
-export async function myRecordings(req,res) {
-  if (!req.session?.user && !req.session?.isAdmin) return oidcEnabled ? res.redirect('/auth/oidc') : res.redirect('/login')
-  const db = getHistoryCollection()
-  if (!db) return res.sendStatus(503)
-  const filter = req.session.isAdmin ? {} : {ownerMissing:false,accessEmails:req.session.user.email}
-  const q = typeof req.query.q==='string' ? req.query.q.trim().slice(0,100) : ''
-  if(q)filter.name={$regex:q.replace(/[.*+?^${}()|[\]\\]/g,'\\  const entries = await db.find({ownerMissing:false,accessEmails:req.session.user.email},{projection:{id:1,name:1,duration:1,time:1,aiStatus:1}}).sort({timestamp:-1}).limit(200).toArray()
-  res.render('my-recordings',{entries})'),$options:'i'}
-  const page=Math.max(1,Math.min(10000,parseInt(req.query.page,10)||1))
-  const [entries,total]=await Promise.all([db.find(filter,{projection:{id:1,name:1,duration:1,time:1,aiStatus:1,fileSize:1}}).sort({timestamp:-1}).skip((page-1)*24).limit(24).toArray(),db.countDocuments(filter)])
-  res.render('my-recordings',{entries,total,page,q,pages:Math.max(1,Math.ceil(total/24))})
+export async function serveRecording(req,res,next){
+ const entry=await entryFor(req,res);if(!entry)return
+ let file;try{file=await resolveMedia(entry.coSpaceId,entry.fileName)}catch{return res.sendStatus(404)}
+ const download=req.query.download==='1'
+ res.set('Cache-Control','private, no-store');res.type('video/mp4')
+ if(download)res.attachment(entry.fileName)
+ const range=req.headers.range||''
+ if(!range||range.startsWith('bytes=0-'))void logFileAccess({coSpaceId:entry.coSpaceId,fileName:entry.fileName,confName:entry.name,ip:req.ip,action:download?'download':'view',actor:req.session.user?.email||'local-admin'})
+ res.sendFile(file,err=>{if(err)next(err)})
+}
+export async function myRecordings(req,res){
+ if(!requireLogin(req,res))return
+ const db=getHistoryCollection();if(!db)return res.sendStatus(503)
+ const filter=req.session.isAdmin?{}:{accessEmails:req.session.user.email}
+ const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,100):''
+ if(q)filter.name={$regex:escapeRegex(q),$options:'i'}
+ const page=Math.max(1,Math.min(10000,parseInt(req.query.page,10)||1))
+ const [entries,total]=await Promise.all([db.find(filter,{projection:{id:1,name:1,duration:1,time:1,aiStatus:1,fileSize:1}}).sort({timestamp:-1}).skip((page-1)*24).limit(24).toArray(),db.countDocuments(filter)])
+ res.render('my-recordings',{entries,total,page,q,pages:Math.max(1,Math.ceil(total/24))})
+}
+export async function exportRecording(req,res){
+ const entry=await entryFor(req,res);if(!entry)return
+ const kind=req.params.kind
+ if(!['transcript.txt','summary.txt','summary.docx'].includes(kind))return res.sendStatus(404)
+ const text=kind==='transcript.txt'?entry.transcript:entry.summary
+ if(!text)return res.sendStatus(404)
+ res.set('Cache-Control','private, no-store')
+ if(kind==='summary.docx'){res.attachment('meeting-summary.docx');res.type('application/vnd.openxmlformats-officedocument.wordprocessingml.document');return res.send(makeDocx(entry.name||'Протокол',text))}
+ res.attachment(kind);res.type('text/plain; charset=utf-8');res.send(text)
+}
+export async function updateAccess(req,res){
+ if(!req.session?.isAdmin)return res.sendStatus(403)
+ const entry=await entryFor(req,res);if(!entry)return
+ const email=normalizeEmail(req.body.email)
+ if(!email||!['grant','revoke'].includes(req.body.action))return res.status(400).send('Invalid email or action')
+ const op=req.body.action==='grant'?{$addToSet:{accessEmails:email}}:{$pull:{accessEmails:email}}
+ await getHistoryCollection().updateOne({id:entry.id},op)
+ await mongoClient.db().collection('access_changes').insertOne({recordingId:entry.id,actor:req.session.user?.email||'local-admin',email,action:req.body.action,timestamp:new Date()})
+ res.redirect(303,'/recordings/'+encodeURIComponent(entry.id))
 }

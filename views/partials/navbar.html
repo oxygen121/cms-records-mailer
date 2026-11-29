@@ -34,7 +34,7 @@
       </div>
     </div>
 
-    <div class="admin-nav" aria-label="Разделы"><% for(const item of [['/',it.t('nav.dashboard')],['/archive',it.t('nav.archive')],['/audit',it.t('nav.audit')],['/my-recordings','Записи']]) { %><a href="<%= item[0] %>" aria-current="<%= it.currentPath===item[0]?'page':'false' %>"><%= item[1] %></a><% } %></div>
+    <div class="admin-nav" aria-label="Разделы"><% for(const item of [['/',it.t('nav.dashboard')],['/archive',it.t('nav.archive')],['/audit',it.t('nav.audit')],['/my-recordings','Записи'],['/operations/queues','Очереди'],['/operations/diagnostics','Диагностика']]) { %><a href="<%= item[0] %>" aria-current="<%= it.currentPath===item[0]?'page':'false' %>"><%= item[1] %></a><% } %></div>
     <!-- Right section: AI service status indicators, language dropdown, theme switcher, and logout -->
     <div class="flex items-center gap-2.5">
       <% if (it.aiHealth && it.aiHealth.enabled) { %>

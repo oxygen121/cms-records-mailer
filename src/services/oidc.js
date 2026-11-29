@@ -12,7 +12,7 @@ if ([issuer, clientId, clientSecret].some(Boolean) && !oidcEnabled) throw new Er
 if (oidcEnabled && !issuer.startsWith('https://')) throw new Error('OIDC issuer must use HTTPS')
 
 export function safeReturn(value) {
-  return typeof value === 'string' && /^\/recordings\/[A-Za-z0-9-]+(?:\?download=1)?$/.test(value) ? value : '/'
+  return typeof value === 'string' && /^\/recordings\/[A-Za-z0-9-]+(?:/media|/export/(?:transcript\.txt|summary\.txt|summary\.docx))?(?:\?download=1)?$/.test(value) ? value : '/'
 }
 
 let metadata

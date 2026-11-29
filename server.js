@@ -24,9 +24,10 @@ import logger from './src/utils/logger.js'
 import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
 import { startDurableWorkers } from './src/services/durableWorkers.js'
 import { dbReady, isMongoAlive } from './src/utils/db.js'
+import { queuesPage, retryJob, diagnosticsPage, checkSmtp } from './src/controllers/operationsController.js'
 import webRoutes from './src/routes/webRoutes.js'
 import { beginOidc, finishOidc, oidcEnabled } from './src/services/oidc.js'
-import { serveRecording, myRecordings } from './src/controllers/recordingController.js'
+import { serveRecording, myRecordings, recordingPage, exportRecording, updateAccess } from './src/controllers/recordingController.js'
 
 // Initialize separate Express instances for the Web UI and incoming CDR webhooks
 const app = express()
@@ -73,7 +74,7 @@ const sessionMiddleware = session({
     },
   })
 app.use(sessionMiddleware)
-app.use('/api', (req,res,next)=>{if(req.method==='POST' && req.get('Origin') !== 'https://'+PUBLIC_HOST.replace(/^https:\/\//,'').replace(/\/$/,''))return res.sendStatus(403);next()})
+app.use((req,res,next)=>{if(req.method==='POST' && req.get('Origin') !== 'https://'+PUBLIC_HOST.replace(/^https:\/\//,'').replace(/\/$/,''))return res.sendStatus(403);next()})
 app.get('/healthz', async (req, res) => res.sendStatus(await isMongoAlive() ? 200 : 503))
 
 // Expose current AI service health status to all Eta templates
@@ -83,6 +84,7 @@ app.use((req, res, next) => {
   res.locals.profile = req.session.user || (req.session.isAdmin ? {name:process.env.WEB_ADMIN_USER || 'admin',role:'admin',picture:''} : null)
   res.locals.isAdmin = Boolean(req.session.isAdmin)
   res.locals.currentPath = req.path
+  res.locals.brandName = process.env.PORTAL_NAME || 'CMS Records'
   if(req.session.user || req.session.isAdmin) res.set('Cache-Control','private, no-store')
   next()
 })
@@ -113,7 +115,14 @@ app.use(i18nMiddleware)
 // Register main Web UI routes
 app.get('/auth/oidc', beginOidc)
 app.get('/auth/callback', finishOidc)
-app.get('/recordings/:id', serveRecording)
+app.get('/recordings/:id', recordingPage)
+app.get('/recordings/:id/media', serveRecording)
+app.get('/recordings/:id/export/:kind', exportRecording)
+app.post('/recordings/:id/access', updateAccess)
+app.get('/operations/queues', queuesPage)
+app.post('/operations/queues/:id/retry', retryJob)
+app.get('/operations/diagnostics', diagnosticsPage)
+app.post('/operations/diagnostics/smtp', checkSmtp)
 app.get('/my-recordings', myRecordings)
 app.use('/', webRoutes)
 
