@@ -24,7 +24,8 @@ import logger from './src/utils/logger.js'
 import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
 import { startDurableWorkers } from './src/services/durableWorkers.js'
 import { dbReady, isMongoAlive } from './src/utils/db.js'
-import { queuesPage, retryJob, diagnosticsPage, checkSmtp } from './src/controllers/operationsController.js'
+import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail } from './src/controllers/operationsController.js'
+import { changeGuest, guestMedia } from './src/controllers/guestController.js'
 import webRoutes from './src/routes/webRoutes.js'
 import { beginOidc, finishOidc, oidcEnabled } from './src/services/oidc.js'
 import { serveRecording, myRecordings, recordingPage, exportRecording, updateAccess } from './src/controllers/recordingController.js'
@@ -85,6 +86,8 @@ app.use((req, res, next) => {
   res.locals.isAdmin = Boolean(req.session.isAdmin)
   res.locals.currentPath = req.path
   res.locals.brandName = process.env.PORTAL_NAME || 'CMS Records'
+  res.locals.guestEnabled = process.env.GUEST_LINKS_ENABLED==='true'
+  res.locals.aiEnabled = process.env.AI_ENABLED==='true'
   if(req.session.user || req.session.isAdmin) res.set('Cache-Control','private, no-store')
   next()
 })
@@ -119,10 +122,13 @@ app.get('/recordings/:id', recordingPage)
 app.get('/recordings/:id/media', serveRecording)
 app.get('/recordings/:id/export/:kind', exportRecording)
 app.post('/recordings/:id/access', updateAccess)
+app.post('/recordings/:id/guest', changeGuest)
+app.get('/guest/:token', guestMedia)
 app.get('/operations/queues', queuesPage)
 app.post('/operations/queues/:id/retry', retryJob)
 app.get('/operations/diagnostics', diagnosticsPage)
 app.post('/operations/diagnostics/smtp', checkSmtp)
+app.post('/operations/diagnostics/test-mail', testMail)
 app.get('/my-recordings', myRecordings)
 app.use('/', webRoutes)
 

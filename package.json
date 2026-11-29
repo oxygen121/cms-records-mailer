@@ -1,6 +1,6 @@
 {
   "name": "cms-records-mailer",
-  "version": "3.0.0",
+  "version": "1.0.0-rc.1",
   "description": "CMS Recording Manager & Local AI Summarizer",
   "main": "server.js",
   "scripts": {

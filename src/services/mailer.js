@@ -171,3 +171,5 @@ function escapeHtml(str) {
 }
 
 export async function verifySmtp() { return transporter.verify() }
+
+export async function sendTestMail(to){const info=await transporter.sendMail({from:sender,to,subject:'CMS Records — SMTP test',text:'Test message. No recording data.'});if(info.rejected?.length||!info.accepted?.length)throw new Error('SMTP recipient rejected')}

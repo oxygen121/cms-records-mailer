@@ -3,6 +3,7 @@ import { logFileAccess } from '../utils/auditRepository.js'
 import { oidcEnabled } from '../services/oidc.js'
 import { resolveMedia } from '../cdrProcessor.js'
 import { authorized,normalizeEmail,escapeRegex } from '../utils/recordingAccess.js'
+import { optimizedMedia } from '../services/faststart.js'
 import { makeDocx } from '../utils/docxExport.js'
 export {authorized}
 const signedIn=req=>Boolean(req.session?.user||req.session?.isAdmin)
@@ -24,6 +25,7 @@ export async function serveRecording(req,res,next){
  const entry=await entryFor(req,res);if(!entry)return
  let file;try{file=await resolveMedia(entry.coSpaceId,entry.fileName)}catch{return res.sendStatus(404)}
  const download=req.query.download==='1'
+ if(!download)file=await optimizedMedia(file).catch(()=>file)
  res.set('Cache-Control','private, no-store');res.type('video/mp4')
  if(download)res.attachment(entry.fileName)
  const range=req.headers.range||''

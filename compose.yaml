@@ -11,6 +11,7 @@ services:
       - ./certs:/app/certs:ro
       - logs:/app/logs
       - ai_tmp:/app/ai_tmp
+      - optimized:/app/optimized
       - type: bind
         source: ${NFS_SPACES_PATH:?Set NFS_SPACES_PATH}
         target: /mnt/records/spaces
@@ -48,3 +49,4 @@ volumes:
   mongodb_data:
   logs:
   ai_tmp:
+  optimized:

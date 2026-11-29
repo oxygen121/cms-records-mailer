@@ -155,7 +155,7 @@ export async function getPaginatedHistory({ search = '', page = 1, limit = 20 } 
   try {
     const query = {}
     if (search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i')
+      const searchRegex = new RegExp(search.trim().slice(0,100).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'i')
       query.$or = [{ name: searchRegex }, { recipient: searchRegex }]
     }
 

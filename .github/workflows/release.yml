@@ -1,0 +1,28 @@
+name: First release candidate
+on:
+  push:
+    branches: [release/1.0.0-rc.1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: find src public/js scripts tests -name '*.js' -print0 | xargs -0 -n1 node --check
+      - run: node --check server.js && node --test tests/*.test.js
+      - run: cp .env.example .env && docker compose config --quiet && docker compose -f compose.yaml -f compose.ai.yaml config --quiet
+      - run: docker build -t cms-records-mailer:rc .
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh release create v1.0.0-rc.1 --target "$GITHUB_SHA" --prerelease --title "CMS Records 1.0.0-rc.1" --notes-file RELEASE_NOTES.md
+        env:
+          GH_TOKEN: ${{ github.token }}
