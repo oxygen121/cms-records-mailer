@@ -11,18 +11,15 @@ import { Eta } from 'eta'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import logger from '../utils/logger.js'
-import { getAdminEmails } from '../utils/recipientResolver.js'
+import { smtpConfig } from '../utils/smtpConfig.js'
 import { t, SYSTEM_LANG } from '../utils/i18n.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const eta = new Eta({ views: path.resolve(__dirname, '../../views/emails') })
 
-const mailEnv = process.env.MAIL || 'localhost:25'
-const mailParts = mailEnv.split(':')
-const smtpHost = mailParts.at(0) || 'localhost'
-const smtpPort = mailParts.at(1)
-const adminEmails = getAdminEmails()
-const mailDomain = smtpHost.includes('.') ? smtpHost.split('.').slice(1).join('.') : 'local'
+const smtp = smtpConfig()
+const mailDomain = smtp.host.includes('.') ? smtp.host.split('.').slice(1).join('.') : 'local'
+const sender = process.env.SMTP_FROM || 'CMS Recorder <cms-recorder@'+mailDomain+'>'
 
 const emailT = (key, vars) => t(SYSTEM_LANG, key, vars)
 const dateLocale = SYSTEM_LANG === 'ru' ? 'ru-RU' : 'en-US'
@@ -31,11 +28,7 @@ const dateLocale = SYSTEM_LANG === 'ru' ? 'ru-RU' : 'en-US'
  * Pooled SMTP transport configured for internal relay delivery without TLS/auth overhead.
  */
 const transporter = nodemailer.createTransport({
-  host: smtpHost,
-  port: parseInt(smtpPort, 10) || 25,
-  secure: false,
-  ignoreTLS: true,
-  auth: false,
+  ...smtp,
   pool: true,
   connectionTimeout: 15000,
   greetingTimeout: 15000,
@@ -74,7 +67,7 @@ export async function sendRecordingEmail(to, networkPath, confName, ownerMissing
     })
 
     const mailOptions = {
-      from: `"CMS Recorder" <cms-recorder@${mailDomain}>`,
+      from: sender,
       to,
       subject: emailT('emails.recordingSubject', { confName }),
       html,
@@ -127,8 +120,8 @@ export async function sendAiSummaryEmail(to, confName, duration, summaryMarkdown
 
     const safeFileName = confName.replace(/[^a-zA-Zа-яА-Я0-9_-]/g, '_').slice(0, 50) || 'transcript'
 
-    await transporter.sendMail({
-      from: `"CMS Recorder AI" <cms-recorder@${mailDomain}>`,
+    const info = await transporter.sendMail({
+      from: sender,
       to,
       subject: emailT('emails.aiSubject', { confName }),
       html,
@@ -141,6 +134,7 @@ export async function sendAiSummaryEmail(to, confName, duration, summaryMarkdown
         },
       ],
     })
+    if (info.rejected?.length || !info.accepted?.length) throw new Error('SMTP recipient rejected')
     logger.info(`📧 [AI MAIL SUCCESS] Summary delivered to: ${recipientsLabel}`)
   } catch (err) {
     logger.error(`❌ [AI MAIL ERROR] Failed to send AI summary: ${err.message}`)
@@ -175,3 +169,5 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
 }
+
+export async function verifySmtp() { return transporter.verify() }

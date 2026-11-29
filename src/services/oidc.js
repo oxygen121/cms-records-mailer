@@ -1,4 +1,5 @@
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
+import { profileFromClaims } from '../utils/profile.js'
 
 const issuer = (process.env.OIDC_ISSUER || '').replace(/\/$/, '')
 const clientId = process.env.OIDC_CLIENT_ID
@@ -60,8 +61,11 @@ export async function finishOidc(req,res) {
   if (!profile.ok) return res.sendStatus(401)
   const user = await profile.json()
   if (typeof user.sub !== 'string' || typeof user.email !== 'string' || user.email_verified !== true) return res.status(403).send('Verified email required')
+  const identity = profileFromClaims(user)
+  if (!identity) return res.status(403).send('Application role required')
   await regenerate(req)
-  req.session.user = {sub:user.sub,email:user.email.trim().toLowerCase()}
+  req.session.user = identity.user
+  req.session.isAdmin = identity.isAdmin
   await save(req)
-  res.redirect(pending.returnTo === '/' ? '/my-recordings' : pending.returnTo)
+  res.redirect(pending.returnTo === '/' ? (identity.isAdmin ? '/' : '/my-recordings') : pending.returnTo)
 }

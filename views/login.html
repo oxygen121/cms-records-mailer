@@ -48,7 +48,7 @@
     </div>
 
     <!-- Centered login card container -->
-    <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xl p-6">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xl p-8">
       <!-- Application branding header -->
       <div class="text-center mb-6">
         <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 mb-3">
@@ -66,7 +66,7 @@
       </div>
       <% } %>
 
-      <% if (it.oidcEnabled) { %><p><a href="/auth/oidc" class="block text-center text-blue-600 py-3">Войти через Keycloak</a></p><% } %>
+      <% if (it.oidcEnabled) { %><p><a href="/auth/oidc" class="block text-center rounded-xl bg-blue-600 text-white font-semibold py-3 mb-4">Войти через Keycloak</a></p><% } %>
       <!-- Administrator login form -->
       <form action="/login" method="POST" class="space-y-4">
         <div>

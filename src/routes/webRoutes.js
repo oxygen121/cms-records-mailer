@@ -29,6 +29,7 @@ function sessionAuthMiddleware(req, res, next) {
     return next()
   }
 
+  if (req.session?.user) return req.path === '/' ? res.redirect('/my-recordings') : res.sendStatus(403)
   res.redirect('/login')
 }
 
@@ -56,8 +57,8 @@ router.get('/archive', sessionAuthMiddleware, renderArchive)
 router.get('/audit', sessionAuthMiddleware, renderAuditLog)
 
 // --- Protected dashboard API endpoints ---
-router.get('/api/resend-mail/:id', sessionAuthMiddleware, resendMail)
-router.get('/api/toggle-lock/:id', sessionAuthMiddleware, toggleRecordLock)
+router.post('/api/resend-mail/:id', sessionAuthMiddleware, resendMail)
+router.post('/api/toggle-lock/:id', sessionAuthMiddleware, toggleRecordLock)
 router.get('/api/record-ai/:id', sessionAuthMiddleware, getRecordAiData)
 
 export default router

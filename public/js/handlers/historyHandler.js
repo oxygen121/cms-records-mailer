@@ -14,6 +14,7 @@
  * @returns {void}
  */
 export function handleDashboardHistoryUpdate(history) {
+  const kpi=document.getElementById('kpi-history');if(kpi)kpi.textContent=String(Math.min(history?.length||0,10))
   const historyBody = document.getElementById('history-body')
   if (!historyBody) return
 
@@ -120,7 +121,7 @@ export async function resendMail(recId, btnEl) {
   }
 
   try {
-    const res = await fetch(`/api/resend-mail/${recId}`)
+    const res = await fetch(`/api/resend-mail/${encodeURIComponent(recId)}`,{method:'POST'})
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
   } catch (err) {
     console.error('Failed to resend email:', err)
@@ -140,5 +141,5 @@ export async function resendMail(recId, btnEl) {
  * @returns {Promise<void>}
  */
 export async function toggleLock(recId) {
-  await fetch(`/api/toggle-lock/${recId}`)
+  await fetch(`/api/toggle-lock/${encodeURIComponent(recId)}`,{method:'POST'})
 }

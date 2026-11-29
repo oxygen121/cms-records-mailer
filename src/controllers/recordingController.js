@@ -35,9 +35,14 @@ export async function serveRecording(req,res,next) {
   res.sendFile(file,err=>{if(err)next(err)})
 }
 export async function myRecordings(req,res) {
-  if (!req.session?.user) return oidcEnabled ? res.redirect('/auth/oidc') : res.redirect('/login')
+  if (!req.session?.user && !req.session?.isAdmin) return oidcEnabled ? res.redirect('/auth/oidc') : res.redirect('/login')
   const db = getHistoryCollection()
   if (!db) return res.sendStatus(503)
-  const entries = await db.find({ownerMissing:false,accessEmails:req.session.user.email},{projection:{id:1,name:1,duration:1,time:1,aiStatus:1}}).sort({timestamp:-1}).limit(200).toArray()
-  res.render('my-recordings',{entries})
+  const filter = req.session.isAdmin ? {} : {ownerMissing:false,accessEmails:req.session.user.email}
+  const q = typeof req.query.q==='string' ? req.query.q.trim().slice(0,100) : ''
+  if(q)filter.name={$regex:q.replace(/[.*+?^${}()|[\]\\]/g,'\\  const entries = await db.find({ownerMissing:false,accessEmails:req.session.user.email},{projection:{id:1,name:1,duration:1,time:1,aiStatus:1}}).sort({timestamp:-1}).limit(200).toArray()
+  res.render('my-recordings',{entries})'),$options:'i'}
+  const page=Math.max(1,Math.min(10000,parseInt(req.query.page,10)||1))
+  const [entries,total]=await Promise.all([db.find(filter,{projection:{id:1,name:1,duration:1,time:1,aiStatus:1,fileSize:1}}).sort({timestamp:-1}).skip((page-1)*24).limit(24).toArray(),db.countDocuments(filter)])
+  res.render('my-recordings',{entries,total,page,q,pages:Math.max(1,Math.ceil(total/24))})
 }

@@ -73,12 +73,17 @@ const sessionMiddleware = session({
     },
   })
 app.use(sessionMiddleware)
+app.use('/api', (req,res,next)=>{if(req.method==='POST' && req.get('Origin') !== 'https://'+PUBLIC_HOST.replace(/^https:\/\//,'').replace(/\/$/,''))return res.sendStatus(403);next()})
 app.get('/healthz', async (req, res) => res.sendStatus(await isMongoAlive() ? 200 : 503))
 
 // Expose current AI service health status to all Eta templates
 app.use((req, res, next) => {
   res.locals.aiHealth = aiStatusState
   res.locals.oidcEnabled = oidcEnabled
+  res.locals.profile = req.session.user || (req.session.isAdmin ? {name:process.env.WEB_ADMIN_USER || 'admin',role:'admin',picture:''} : null)
+  res.locals.isAdmin = Boolean(req.session.isAdmin)
+  res.locals.currentPath = req.path
+  if(req.session.user || req.session.isAdmin) res.set('Cache-Control','private, no-store')
   next()
 })
 

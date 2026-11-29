@@ -7,6 +7,8 @@
 -->
 <% layout('./layouts/main') %>
 
+<section class="admin-heading"><h1>Панель управления</h1><p>Записи конференций, состояние инфраструктуры и обработка AI.</p></section>
+<section class="admin-kpis"><div class="admin-kpi"><small>Активные записи</small><strong id="kpi-active"><%= (it.recordings||[]).length %></strong></div><div class="admin-kpi"><small>Последние записи</small><strong id="kpi-history"><%= (it.history||[]).length %></strong></div><div class="admin-kpi"><small>AI</small><strong><%= it.aiHealth?.enabled?'Включён':'Выключен' %></strong></div></section>
 <!-- Main 12-column dashboard layout -->
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
   <!-- Left column: CMS cluster & database infrastructure health -->

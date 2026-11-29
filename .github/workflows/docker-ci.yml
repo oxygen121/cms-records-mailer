@@ -14,5 +14,6 @@ jobs:
         with:
           node-version: '24'
       - run: find src -name '*.js' -exec node --check {} \; && node --check server.js
+      - run: node --test tests/*.test.js
       - run: cp .env.example .env && docker compose config --quiet
       - run: docker build -t cms-records-mailer:ci .
