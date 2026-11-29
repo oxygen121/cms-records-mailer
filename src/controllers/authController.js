@@ -30,17 +30,18 @@ export function renderLogin(req, res) {
 export function handleLogin(req, res) {
   const { username, password } = req.body
 
-  const correctUser = process.env.CMS_ADMIN || 'admin'
-  const correctPass = process.env.CMS_ADMIN_PASS
+  const correctUser = process.env.WEB_ADMIN_USER || 'admin'
+  const correctPass = process.env.WEB_ADMIN_PASS
 
   if (!correctPass || username !== correctUser || password !== correctPass) {
     return res.render('login', { error: res.locals.t('login.invalidError') })
   }
 
-  req.session.isAdmin = true
-  logger.tInfo('logs.authSuccess', { user: username })
-
-  res.redirect('/')
+  req.session.regenerate(err => {
+    if (err) return res.sendStatus(500)
+    req.session.isAdmin = true
+    req.session.save(err => err ? res.sendStatus(500) : res.redirect('/'))
+  })
 }
 
 /**

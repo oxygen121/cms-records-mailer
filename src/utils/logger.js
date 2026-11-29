@@ -14,7 +14,7 @@ import { t, SYSTEM_LANG } from './i18n.js'
  * and persistent file logging (`logs/app.log`).
  */
 const logger = winston.createLogger({
-  level: 'debug',
+  level: process.env.LOG_LEVEL || 'info',
   format: winston.format.combine(
     winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
     winston.format.printf(({ timestamp, level, message }) => `${timestamp} [${level}]: ${message}`),
@@ -23,7 +23,7 @@ const logger = winston.createLogger({
     new winston.transports.Console({
       format: winston.format.combine(winston.format.colorize(), winston.format.simple()),
     }),
-    new winston.transports.File({ filename: 'logs/app.log' }),
+    new winston.transports.File({ filename: 'logs/app.log', maxsize: 20 * 1024 * 1024, maxFiles: 5 }),
   ],
 })
 

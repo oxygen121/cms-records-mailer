@@ -69,7 +69,7 @@ async function apiRequest(url) {
  */
 export async function startHealthCheck(io) {
   const update = async () => {
-    const seedUrl = `https://${process.env.CMS_SEED_URL.replace(/\/$/, '')}:${apiPort}/api/v1`
+    const seedUrl = `https://${process.env.CMS_SEED_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}:${apiPort}/api/v1`
 
     // Map used to deduplicate and aggregate services running on the same physical/virtual host
     const allDiscoveredServers = new Map()

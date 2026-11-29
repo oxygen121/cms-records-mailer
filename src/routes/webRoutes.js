@@ -24,11 +24,6 @@ const router = express.Router()
  * @returns {void}
  */
 function sessionAuthMiddleware(req, res, next) {
-  // --- TEMPORARY AUTH BYPASS ---
-  // Keep these two lines active while authentication is disabled during development:
-  next()
-  return
-  // -----------------------------
 
   if (req.session && req.session.isAdmin) {
     return next()

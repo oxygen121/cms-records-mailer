@@ -19,7 +19,6 @@ import { startHealthCheck } from './src/services/healthCheck.js'
 import { startAiHealthCheck, aiStatusState } from './src/services/aiHealthCheck.js'
 import session from 'express-session'
 import { auditMiddleware } from './src/utils/auditMiddleware.js'
-import { initCronJobs } from './src/utils/cronScheduler.js'
 import { i18nMiddleware } from './src/utils/i18n.js'
 import logger from './src/utils/logger.js'
 import { handleCdrRecord } from './src/cdrProcessor.js'
@@ -34,6 +33,9 @@ const WEB_PORT = Number(process.env.WEB_PORT) || 5000
 const CDR_PORT = Number(process.env.CDR_PORT) || 443
 const STORAGE_PATH = process.env.RECORDER_STORAGE_PATH || '/mnt/records/spaces/'
 const PUBLIC_HOST = process.env.RECORDER_STORAGE_SERVER || 'localhost'
+if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) throw new Error('SESSION_SECRET must contain at least 32 characters')
+if (!process.env.WEB_ADMIN_PASS) throw new Error('WEB_ADMIN_PASS is required')
+if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1)
 
 // Configure Eta template engine for HTML views
 const viewsDir = path.resolve('./views')
@@ -56,17 +58,18 @@ app.set('view engine', 'html')
 app.use(express.static('public'))
 app.use(express.urlencoded({ extended: true }))
 
-app.use(
-  session({
-    secret: process.env.SESSION_SECRET || 'cms-recorder-secret-key-2026',
+const sessionMiddleware = session({
+    secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
     cookie: {
-      secure: false,
+      secure: true,
+      sameSite: 'lax',
       maxAge: 8 * 60 * 60 * 1000, // 8 hours
     },
-  }),
-)
+  })
+app.use(sessionMiddleware)
+app.get('/healthz', (req, res) => res.sendStatus(200))
 
 // Expose current AI service health status to all Eta templates
 app.use((req, res, next) => {
@@ -77,6 +80,8 @@ app.use((req, res, next) => {
 // Serve recorded MP4 files with audit logging and inline/attachment disposition toggle
 app.use(
   '/spaces',
+  (req, res, next) => req.session?.isAdmin ? next() : res.sendStatus(401),
+  (req, res, next) => /\.mp4$/i.test(req.path) ? next() : res.sendStatus(404),
   auditMiddleware,
   express.static(STORAGE_PATH, {
     setHeaders: (res, filePath) => {
@@ -99,11 +104,14 @@ app.use(i18nMiddleware)
 app.use('/', webRoutes)
 
 // Configure XML body parser and debug logging for incoming CDR events
-cdrApp.use(express.text({ type: '*/xml' }))
+const cdrAllowed = new Set((process.env.CDR_ALLOWED_IPS || '').split(',').map(s => s.trim()).filter(Boolean))
+if (!cdrAllowed.size) throw new Error('CDR_ALLOWED_IPS is required')
+cdrApp.use((req, res, next) => cdrAllowed.has(req.socket.remoteAddress?.replace(/^::ffff:/, '')) ? next() : res.sendStatus(403))
+cdrApp.use(express.text({ type: '*/xml', limit: '1mb' }))
 
 cdrApp.use((req, res, next) => {
   if (req.method === 'POST') {
-    logger.debug(`--- [RAW CDR INCOMING] ---\nSource: ${req.ip}\nPayload: ${req.body || '[EMPTY BODY]'}\n--------------------------`)
+    logger.debug(`--- [RAW CDR INCOMING] ---\nSource: ${req.ip}\nPayload length: ${req.body?.length || 0}\n--------------------------`)
   }
   next()
 })
@@ -128,11 +136,13 @@ const ssl = { cert: await fsp.readFile('./certs/server.crt'), key: await fsp.rea
 const webServer = https.createServer(ssl, app)
 
 global.io = new Server(webServer)
+global.io.engine.use(sessionMiddleware)
+global.io.use((socket, next) => socket.request.session?.isAdmin ? next() : next(new Error('Unauthorized')))
 app.set('io', global.io)
 startHealthCheck(global.io)
 startAiHealthCheck(global.io)
 
-initCronJobs()
+// Original recordings and archive are retained; cleanup must not run against shared storage.
 
 webServer.listen(WEB_PORT, () => logger.info(`🌐 Web UI: https://${PUBLIC_HOST}:${WEB_PORT}`))
 https.createServer(ssl, cdrApp).listen(CDR_PORT, () => logger.info(`📡 CDR: https://${PUBLIC_HOST}:${CDR_PORT}`))

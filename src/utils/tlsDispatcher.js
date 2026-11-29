@@ -8,13 +8,14 @@
 
 import { Agent, setGlobalDispatcher } from 'undici'
 import fs from 'fs'
+import { getCACertificates } from 'node:tls'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const certsDir = path.join(__dirname, '../../certs')
 
-const caFiles = [fs.readFileSync(path.join(certsDir, 'root-ca.pem')), fs.readFileSync(path.join(certsDir, 'intermediate-1.pem')), fs.readFileSync(path.join(certsDir, 'intermediate-2.pem'))]
+const caFiles = [...getCACertificates('default'), ...['root-ca.pem', 'intermediate-1.pem', 'intermediate-2.pem'].map(name => path.join(certsDir, name)).filter(file => fs.existsSync(file)).map(file => fs.readFileSync(file))]
 
 // Configure global Undici HTTP/HTTPS dispatcher with corporate CA chain and keep-alive pooling
 setGlobalDispatcher(

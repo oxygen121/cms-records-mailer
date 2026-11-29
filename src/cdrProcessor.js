@@ -8,7 +8,7 @@
 
 import path from 'path'
 import { getConferenceDetails, getUserDetails } from './services/cmsApi.js'
-import { optimizeVideoForStreaming, waitForFileReady } from './utils/fileHelper.js'
+import { extractAudioChunks, waitForFileReady } from './utils/fileHelper.js'
 import { resolveRecordingRecipient } from './utils/recipientResolver.js'
 import { sendRecordingEmail } from './services/mailer.js'
 import { enqueueAiProcessing } from './services/aiProcessor.js'
@@ -17,7 +17,7 @@ import { parseCdrPath } from './utils/pathParser.js'
 import { getStartTime, calculateDuration, formatDuration } from './utils/durationHelper.js'
 import logger from './utils/logger.js'
 
-const STORAGE_SERVER = process.env.RECORDER_STORAGE_SERVER || 'localhost'
+const STORAGE_SERVER = (process.env.RECORDER_STORAGE_SERVER || 'localhost').replace(/^https:\/\//, '').replace(/\/$/, '')
 const STORAGE_PATH = process.env.RECORDER_STORAGE_PATH || '/mnt/records/spaces/'
 
 const REASON_LABELS = {
@@ -131,7 +131,7 @@ async function handleRecordingEnd(recId, reason, io) {
 async function processFinalization(recId, rawPath, durationSec, reason, io) {
   try {
     const { coSpaceId, fileName } = parseCdrPath(rawPath)
-    const viewUrl = `https://${STORAGE_SERVER}/spaces/${coSpaceId}/${fileName}`
+    const viewUrl = `https://${STORAGE_SERVER}/spaces/${encodeURIComponent(coSpaceId)}/${encodeURIComponent(fileName)}`
     const downloadUrl = `${viewUrl}?download=1`
     const physicalFile = path.resolve(STORAGE_PATH, coSpaceId, fileName)
 
@@ -148,10 +148,11 @@ async function processFinalization(recId, rawPath, durationSec, reason, io) {
       fileSizeText = `${(finalSizeBytes / (1024 * 1024)).toFixed(1)} MB`
       logger.info(`📁 File stabilized. Final size: ${fileSizeText}`)
 
-      const optResult = await optimizeVideoForStreaming(physicalFile, recId)
-      chunksDir = optResult.chunksDir
+      if (process.env.AI_ENABLED === 'true') {
+        chunksDir = await extractAudioChunks(physicalFile)
+      }
     } else {
-      logger.warn(`⚠️ Timed out waiting for file write on NFS: ${physicalFile}`)
+      throw new Error(`Timed out waiting for file write on NFS: ${physicalFile}`)
     }
 
     const { confName, recipient, userName, ownerMissing } = await resolveRecordingRecipient(coSpaceId)

@@ -38,8 +38,7 @@ export function parseCdrPath(rawPath) {
     fileName = `${fileName}.mp4`
   }
 
-  return {
-    coSpaceId: String(rawCoSpaceId || 'unknown').trim(),
-    fileName,
-  }
+  const coSpaceId = String(rawCoSpaceId || 'unknown').trim()
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(coSpaceId) || !fileName || /[\\/\x00-\x1f]/.test(fileName)) throw new Error('Invalid recording path')
+  return { coSpaceId, fileName }
 }

@@ -18,7 +18,7 @@ const AUTH_HEADER = `Basic ${Buffer.from(`${process.env.CMS_ADMIN}:${process.env
 const API_PORT = Number(process.env.CMS_API_PORT) || 445
 
 // Target Cisco Meeting Server (CMS) REST API base URL
-const BASE_URL = `https://${process.env.CMS_SEED_URL.replace(/\/$/, '')}:${API_PORT}/api/v1`
+const BASE_URL = `https://${process.env.CMS_SEED_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}:${API_PORT}/api/v1`
 
 /**
  * Executes an authenticated GET request against the Cisco Meeting Server REST API
