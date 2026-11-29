@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Мои записи</title></head>
+<body style="font:16px system-ui;max-width:960px;margin:40px auto;padding:16px"><h1>Мои записи</h1><p><a href="/logout">Выйти</a></p>
+<% if (!it.entries.length) { %><p>Доступных записей пока нет.</p><% } %>
+<% for(const entry of it.entries) { %><article style="border-bottom:1px solid #ccc;padding:16px 0"><h2><%= entry.name %></h2><p><%= entry.time %> · <%= entry.duration %></p><a href="/recordings/<%= encodeURIComponent(entry.id) %>">Смотреть</a> · <a href="/recordings/<%= encodeURIComponent(entry.id) %>?download=1">Скачать</a></article><% } %>
+</body></html>

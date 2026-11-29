@@ -100,11 +100,14 @@ export async function sendRecordingEmail(to, networkPath, confName, ownerMissing
           logger.info('✅ [MAIL FALLBACK SUCCESS] Notification successfully rerouted to administrators.')
         } catch (fErr) {
           logger.error(`💀 [MAIL FATAL] Failed to deliver fallback email to administrators: ${fErr.message}`)
+          throw fErr
         }
       }
+      throw err // Owner delivery failed, even if an administrator received a fallback notice.
     }
   } catch (e) {
-    logger.error(`❌ [MAIL RENDER ERROR] Template rendering failed: ${e.message}`)
+    logger.error(`❌ [MAIL ERROR] ${e.message}`)
+    throw e
   }
 }
 
@@ -120,6 +123,7 @@ export async function sendRecordingEmail(to, networkPath, confName, ownerMissing
  * @returns {Promise<void>}
  */
 export async function sendAiSummaryEmail(to, confName, duration, summaryMarkdown, fullTranscript) {
+  if (process.env.AI_EMAIL_ENABLED === 'false') return
   if (!to || (Array.isArray(to) && to.length === 0)) return
   try {
     const recipientsLabel = Array.isArray(to) ? to.join(', ') : to
@@ -143,7 +147,7 @@ export async function sendAiSummaryEmail(to, confName, duration, summaryMarkdown
       subject: emailT('emails.aiSubject', { confName }),
       html,
       text: emailT('emails.aiText', { confName, summaryMarkdown }),
-      attachments: [
+      attachments: process.env.AI_EMAIL_TRANSCRIPT === 'false' ? [] : [
         {
           filename: `${safeFileName}_transcript.txt`,
           content: fullTranscript,
@@ -154,6 +158,7 @@ export async function sendAiSummaryEmail(to, confName, duration, summaryMarkdown
     logger.info(`📧 [AI MAIL SUCCESS] Summary delivered to: ${recipientsLabel}`)
   } catch (err) {
     logger.error(`❌ [AI MAIL ERROR] Failed to send AI summary: ${err.message}`)
+    throw err
   }
 }
 

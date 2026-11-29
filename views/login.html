@@ -66,6 +66,7 @@
       </div>
       <% } %>
 
+      <% if (it.oidcEnabled) { %><p><a href="/auth/oidc" class="block text-center text-blue-600 py-3">Войти через Keycloak</a></p><% } %>
       <!-- Administrator login form -->
       <form action="/login" method="POST" class="space-y-4">
         <div>

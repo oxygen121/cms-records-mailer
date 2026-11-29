@@ -104,7 +104,7 @@ export function calculateDaysLeft(timestamp) {
 export async function saveToArchive(historyEntry) {
   if (!dbCollection) {
     logger.warn('⚠️ [MongoDB] Attempted write to uninitialized database')
-    return null
+    throw new Error('Database not initialized')
   }
   try {
     const result = await dbCollection.insertOne({

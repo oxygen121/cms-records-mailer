@@ -20,7 +20,7 @@ import logger from './logger.js'
  * @param {string} [entry.confName] - Conference display name.
  * @returns {Promise<void>}
  */
-export async function logFileAccess({ coSpaceId, fileName, ip, action, confName }) {
+export async function logFileAccess({ coSpaceId, fileName, ip, action, confName, actor }) {
   const db = mongoClient.db()
   const auditCollection = db.collection('audit_log')
 
@@ -33,6 +33,7 @@ export async function logFileAccess({ coSpaceId, fileName, ip, action, confName 
       confName: confName || 'Deleted Room',
       ip: String(ip || '').replace('::ffff:', ''), // Strip IPv4-mapped IPv6 prefix
       action,
+      actor: actor || 'local-admin',
     })
   } catch (err) {
     logger.error(`❌ [Audit Log Error] Failed to record access event: ${err.message}`)

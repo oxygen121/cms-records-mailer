@@ -78,7 +78,12 @@ async function processNextJob() {
     )
 
     if (recipient) {
-      await sendAiSummaryEmail(recipient, confName, durationText, summary, fullTranscript)
+      try {
+        await sendAiSummaryEmail(recipient, confName, durationText, summary, fullTranscript)
+        await updateDbAndNotify(recId, {aiMailStatus: process.env.AI_EMAIL_ENABLED === 'false' ? 'skipped' : 'success'}, io)
+      } catch (err) {
+        await updateDbAndNotify(recId, {aiMailStatus:'failed',aiMailError:err.message}, io)
+      }
     }
 
     logger.info(`✅ [AI Done] Transcription and summary completed for ${recId}`)

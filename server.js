@@ -23,6 +23,8 @@ import { i18nMiddleware } from './src/utils/i18n.js'
 import logger from './src/utils/logger.js'
 import { handleCdrRecord } from './src/cdrProcessor.js'
 import webRoutes from './src/routes/webRoutes.js'
+import { beginOidc, finishOidc, oidcEnabled } from './src/services/oidc.js'
+import { serveRecording, myRecordings } from './src/controllers/recordingController.js'
 
 // Initialize separate Express instances for the Web UI and incoming CDR webhooks
 const app = express()
@@ -74,6 +76,7 @@ app.get('/healthz', (req, res) => res.sendStatus(200))
 // Expose current AI service health status to all Eta templates
 app.use((req, res, next) => {
   res.locals.aiHealth = aiStatusState
+  res.locals.oidcEnabled = oidcEnabled
   next()
 })
 
@@ -101,6 +104,10 @@ app.use(
 app.use(i18nMiddleware)
 
 // Register main Web UI routes
+app.get('/auth/oidc', beginOidc)
+app.get('/auth/callback', finishOidc)
+app.get('/recordings/:id', serveRecording)
+app.get('/my-recordings', myRecordings)
 app.use('/', webRoutes)
 
 // Configure XML body parser and debug logging for incoming CDR events

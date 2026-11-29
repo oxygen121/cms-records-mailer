@@ -43,7 +43,7 @@ export const recordingsCache = new Map()
  */
 export async function handleCdrRecord(record, io) {
   const recId = record.recording?.id
-  if (!recId) return
+  if (typeof recId !== 'string' || !/^[A-Za-z0-9-]{1,128}$/.test(recId)) return
 
   try {
     if (record.type === 'recordingStart') {
@@ -131,7 +131,7 @@ async function handleRecordingEnd(recId, reason, io) {
 async function processFinalization(recId, rawPath, durationSec, reason, io) {
   try {
     const { coSpaceId, fileName } = parseCdrPath(rawPath)
-    const viewUrl = `https://${STORAGE_SERVER}/spaces/${encodeURIComponent(coSpaceId)}/${encodeURIComponent(fileName)}`
+    const viewUrl = `https://${STORAGE_SERVER}/recordings/${encodeURIComponent(recId)}`
     const downloadUrl = `${viewUrl}?download=1`
     const physicalFile = path.resolve(STORAGE_PATH, coSpaceId, fileName)
 
@@ -148,9 +148,7 @@ async function processFinalization(recId, rawPath, durationSec, reason, io) {
       fileSizeText = `${(finalSizeBytes / (1024 * 1024)).toFixed(1)} MB`
       logger.info(`📁 File stabilized. Final size: ${fileSizeText}`)
 
-      if (process.env.AI_ENABLED === 'true') {
-        chunksDir = await extractAudioChunks(physicalFile)
-      }
+
     } else {
       throw new Error(`Timed out waiting for file write on NFS: ${physicalFile}`)
     }
@@ -162,28 +160,21 @@ async function processFinalization(recId, rawPath, durationSec, reason, io) {
       name: confName,
       recipient: Array.isArray(recipient) ? recipient.join(', ') : recipient,
       path: viewUrl,
+      coSpaceId,
+      fileName,
+      ownerMissing,
+      accessEmails: ownerMissing ? [] : (Array.isArray(recipient) ? recipient : [recipient]).filter(v => typeof v === 'string' && v.includes('@')).map(v => v.trim().toLowerCase()),
       time: new Date().toLocaleString('en-US'),
       duration: durationText,
       reason: readableReason,
       fileSize: fileSizeText,
       mailStatus: 'pending',
-      aiStatus: chunksDir ? 'pending' : 'skipped',
+      aiStatus: process.env.AI_ENABLED === 'true' ? 'pending' : 'skipped',
       summary: null,
       transcript: null,
     }
 
     await saveToArchive(historyEntry)
-
-    if (chunksDir) {
-      enqueueAiProcessing({
-        recId,
-        chunksDir,
-        confName,
-        recipient,
-        durationText,
-        io,
-      })
-    }
 
     if (io) {
       const latestHistory = await getLatestHistory(10)
@@ -203,6 +194,21 @@ async function processFinalization(recId, rawPath, durationSec, reason, io) {
       fileSizeText,
       io,
     })
+
+    if (process.env.AI_ENABLED === 'true') {
+      chunksDir = await extractAudioChunks(physicalFile)
+      if (!chunksDir) await global.dbCollection?.updateOne({id:recId},{$set:{aiStatus:'failed',aiError:'Audio extraction failed'}})
+    }
+    if (chunksDir) {
+      enqueueAiProcessing({
+        recId,
+        chunksDir,
+        confName,
+        recipient,
+        durationText,
+        io,
+      })
+    }
 
     if (io) {
       const latest = await getLatestHistory(10)
