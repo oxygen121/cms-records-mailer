@@ -23,6 +23,7 @@ import session from 'express-session'
 import { auditMiddleware } from './src/utils/auditMiddleware.js'
 import { i18nMiddleware } from './src/utils/i18n.js'
 import logger from './src/utils/logger.js'
+import {listenerUrls} from './src/utils/listenerUrls.js'
 import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
 import { startCmsEvents } from './src/services/cmsEvents.js'
 import { startDurableWorkers } from './src/services/durableWorkers.js'
@@ -191,5 +192,6 @@ startAiHealthCheck(global.io)
 
 // Original recordings and archive are retained; cleanup must not run against shared storage.
 
-webServer.listen(WEB_PORT, () => logger.info(`🌐 Web UI: https://${PUBLIC_HOST}:${WEB_PORT}`))
-https.createServer(ssl, cdrApp).listen(CDR_PORT, () => logger.info(`📡 CDR: https://${PUBLIC_HOST}:${CDR_PORT}`))
+const addresses=listenerUrls({publicHost:PUBLIC_HOST,webPort:WEB_PORT,cdrPort:CDR_PORT,cdrBindIp:process.env.CDR_BIND_IP})
+webServer.listen(WEB_PORT, () => logger.info(`🌐 Web UI: ${addresses.web} (listener TCP ${WEB_PORT})`))
+https.createServer(ssl, cdrApp).listen(CDR_PORT, () => logger.info(`📡 CDR: ${addresses.cdr} (listener TCP ${CDR_PORT})`))

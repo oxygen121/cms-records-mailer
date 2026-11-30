@@ -1,127 +1,39 @@
-/**
- * @file src/services/aiHealthCheck.js
- * @copyright 2026 Sergey Sergeev
- * @license Apache-2.0
- *
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import { exec } from 'child_process'
-import util from 'util'
-import path from 'path'
+// SPDX-License-Identifier: Apache-2.0
 import logger from '../utils/logger.js'
-
-const execPromise = util.promisify(exec)
-
-const AI_ENABLED = process.env.AI_ENABLED === 'true'
-const WHISPER_BASE = (process.env.WHISPER_API_URL || 'http://127.0.0.1:8080').replace(/\/inference\/?$/, '').replace(/\/+$/, '')
-const LLAMA_BASE = (process.env.LLAMA_API_URL || 'http://127.0.0.1:8081').replace(/\/v1\/chat\/completions\/?$/, '').replace(/\/+$/, '')
-
-/**
- * Shared reactive state tracking availability and active model names
- * for local Whisper and Llama inference servers.
- */
-export const aiStatusState = {
-  enabled: AI_ENABLED,
-  whisper: {
-    online: false,
-    model: process.env.WHISPER_MODEL_NAME || 'whisper',
-  },
-  llama: {
-    online: false,
-    model: process.env.LLAMA_MODEL_NAME || 'llama',
-  },
+import {configuredWhisper,reportedLlama} from '../utils/aiModelInfo.js'
+const enabled=process.env.AI_ENABLED==='true'
+const whisperBase=(process.env.WHISPER_API_URL||'http://127.0.0.1:8080').replace(/\/+$/,'').replace(/\/inference$/,'')
+const llamaBase=(process.env.LLAMA_API_URL||'http://127.0.0.1:8081').replace(/\/+$/,'').replace(/\/v1\/chat\/completions$/,'')
+const llamaLabel=process.env.LLAMA_MODEL_NAME||'llama'
+export const aiStatusState={enabled,whisper:{online:false,...configuredWhisper()},llama:{online:false,model:llamaLabel,modelSource:'config-label'}}
+let busy=false
+const probe=async url=>fetch(url,{signal:AbortSignal.timeout(3000),redirect:'error'})
+async function check(io){
+ if(busy||!enabled)return
+ busy=true
+ try{
+  await Promise.all([
+   (async()=>{try{
+    let res=await probe(whisperBase+'/health')
+    // Older whisper.cpp builds only expose the root page.
+    if([404,405].includes(res.status)){await res.body?.cancel();res=await probe(whisperBase+'/')}
+    aiStatusState.whisper.online=res.ok;await res.body?.cancel()
+   }catch{aiStatusState.whisper.online=false}})(),
+   (async()=>{
+    try{const res=await probe(llamaBase+'/health');aiStatusState.llama.online=res.ok;await res.body?.cancel()}catch{aiStatusState.llama.online=false}
+    aiStatusState.llama.model=llamaLabel;aiStatusState.llama.modelSource='config-label'
+    if(aiStatusState.llama.online)try{
+     const res=await probe(llamaBase+'/v1/models')
+     if(res.ok){const model=reportedLlama(await res.json());if(model){aiStatusState.llama.model=model;aiStatusState.llama.modelSource='server-api'}}
+     else await res.body?.cancel()
+    }catch{}
+   })()
+  ])
+  io?.emit('update_ai_health',aiStatusState)
+ }finally{busy=false}
 }
-
-/**
- * Inspects running OS processes (`ps -eo args`) to auto-detect loaded model filenames
- * for `whisper-server` and `llama-server` when explicit names are not set via environment variables.
- *
- * @returns {Promise<void>}
- */
-async function detectModelNamesFromProcess() {
-  try {
-    const { stdout } = await execPromise('ps -eo args')
-    const lines = stdout.split('\n')
-
-    for (const line of lines) {
-      if (line.includes('whisper-server') && !process.env.WHISPER_MODEL_NAME) {
-        const match = line.match(/-m\s+([^\s]+)/)
-        const modelPath = match?.at(1)
-        if (modelPath) {
-          aiStatusState.whisper.model = path.basename(modelPath, '.bin').replace(/^ggml-/, '')
-        }
-      }
-      if (line.includes('llama-server') && !process.env.LLAMA_MODEL_NAME) {
-        const match = line.match(/-m\s+([^\s]+)/)
-        const modelPath = match?.at(1)
-        if (modelPath) {
-          aiStatusState.llama.model = path.basename(modelPath, '.gguf')
-        }
-      }
-    }
-  } catch {
-    // Ignore errors if `ps` is unavailable or restricted in the runtime environment
-  }
-}
-
-/**
- * Probes local Whisper and Llama HTTP endpoints, updates `aiStatusState`,
- * and broadcasts the status payload to connected Socket.IO dashboard clients.
- *
- * @param {import('socket.io').Server} [io] - Socket.IO server instance.
- * @returns {Promise<void>}
- */
-async function checkAiServices(io) {
-  if (!AI_ENABLED) return
-
-  await detectModelNamesFromProcess()
-
-  // 1. Check Whisper ASR endpoint availability
-  try {
-    const res = await fetch(`${WHISPER_BASE}/`, { signal: AbortSignal.timeout(3000) })
-    aiStatusState.whisper.online = res.ok
-  } catch {
-    aiStatusState.whisper.online = false
-  }
-
-  // 2. Check Llama LLM endpoint health and resolve active model ID via `/v1/models`
-  try {
-    const healthRes = await fetch(`${LLAMA_BASE}/health`, { signal: AbortSignal.timeout(3000) })
-    aiStatusState.llama.online = healthRes.ok
-
-    if (healthRes.ok && !process.env.LLAMA_MODEL_NAME) {
-      const modelsRes = await fetch(`${LLAMA_BASE}/v1/models`, { signal: AbortSignal.timeout(3000) })
-      if (modelsRes.ok) {
-        const data = await modelsRes.json()
-        const modelId = data.data?.at(0)?.id
-        if (modelId) {
-          aiStatusState.llama.model = path.basename(modelId, '.gguf')
-        }
-      }
-    }
-  } catch {
-    aiStatusState.llama.online = false
-  }
-
-  if (io) {
-    io.emit('update_ai_health', aiStatusState)
-  }
-}
-
-/**
- * Starts periodic health monitoring (every 15 seconds) for local AI services.
- *
- * @param {import('socket.io').Server} [io] - Socket.IO server instance.
- * @returns {void}
- */
-export function startAiHealthCheck(io) {
-  if (!AI_ENABLED) {
-    logger.info('🧠 [AI Health] AI monitoring disabled (AI_ENABLED != true)')
-    return
-  }
-
-  checkAiServices(io)
-  setInterval(() => checkAiServices(io), 15000)
-  logger.info('🧠 [AI Health] Monitoring for local Whisper and Llama services started')
+export function startAiHealthCheck(io){
+ if(!enabled)return
+ if(aiStatusState.whisper.labelMismatch)logger.warn('Whisper: WHISPER_MODEL_NAME отличается от WHISPER_MODEL_FILE; отображается имя файла из конфигурации')
+ void check(io);setInterval(()=>void check(io),15000).unref()
 }
