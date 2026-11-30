@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { getHistoryCollection, dbReady, getLatestHistory } from '../utils/db.js'
+import { getHistoryCollection, dbReady, getLatestHistory, mongoClient } from '../utils/db.js'
 import { sendRecordingEmail, sendAiSummaryEmail } from './mailer.js'
 import { extractAudioChunks } from '../utils/fileHelper.js'
 import { transcribeDirectoryChunks } from './aiProcessor.js'
@@ -47,8 +47,10 @@ export async function startDurableWorkers(io) {
       if(!transcript) {
         chunks=await extractAudioChunks(file)
         if(!chunks)throw new Error('Audio extraction failed')
-        transcript=await transcribeDirectoryChunks(row.id,chunks)
-        await db.updateOne({_id:row._id},{$set:{transcript}})
+        const timeline=await mongoClient.db().collection('speaker_intervals').find({recordingId:row.id}).sort({start:1}).limit(100000).toArray()
+        const result=await transcribeDirectoryChunks(row.id,chunks,timeline)
+        transcript=result.transcript
+        await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments}})
       }
       const summary=await generateMeetingSummary(row.name,transcript)
       if(!summary)throw new Error('Empty summary')

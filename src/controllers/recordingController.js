@@ -45,11 +45,11 @@ export async function myRecordings(req,res){
 export async function exportRecording(req,res){
  const entry=await entryFor(req,res);if(!entry)return
  const kind=req.params.kind
- if(!['transcript.txt','summary.txt','summary.docx'].includes(kind))return res.sendStatus(404)
- const text=kind==='transcript.txt'?entry.transcript:entry.summary
+ if(!['transcript.txt','transcript.docx','summary.txt','summary.docx'].includes(kind))return res.sendStatus(404)
+ const text=kind.startsWith('transcript.')?entry.transcript:entry.summary
  if(!text)return res.sendStatus(404)
  res.set('Cache-Control','private, no-store')
- if(kind==='summary.docx'){res.attachment('meeting-summary.docx');res.type('application/vnd.openxmlformats-officedocument.wordprocessingml.document');return res.send(makeDocx(entry.name||'Протокол',text))}
+ if(kind.endsWith('.docx')){res.attachment(kind);res.type('application/vnd.openxmlformats-officedocument.wordprocessingml.document');return res.send(makeDocx(entry.name||'Протокол',text))}
  res.attachment(kind);res.type('text/plain; charset=utf-8');res.send(text)
 }
 export async function updateAccess(req,res){

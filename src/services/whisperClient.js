@@ -25,7 +25,7 @@ export async function transcribeAudioChunk(wavPath) {
 
   const formData = new FormData()
   formData.append('file', blob, path.basename(wavPath))
-  formData.append('response_format', 'json')
+  formData.append('response_format', 'verbose_json')
   formData.append('temperature', '0.0')
 
   const response = await fetch(WHISPER_URL, {
@@ -39,5 +39,5 @@ export async function transcribeAudioChunk(wavPath) {
   }
 
   const data = await response.json()
-  return (data.text || '').trim()
+  return data
 }

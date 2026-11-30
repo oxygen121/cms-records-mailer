@@ -19,11 +19,13 @@ export async function handleCdrRecord(record,io) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,128}$/.test(id)) return
   if (!['recordingStart','recordingEnd'].includes(record.type)) return
   await dbReady
-  const now = new Date()
+  const received = new Date()
+  const parsed = typeof record.time==='string' && /(?:Z|[+-]\d\d:\d\d)$/.test(record.time) ? new Date(record.time) : null
+  const now = parsed && Number.isFinite(parsed.getTime()) ? parsed : received
   if (record.type === 'recordingStart') {
     const rawPath = record.recording.path
     parseCdrPath(rawPath)
-    await events().updateOne({_id:id},{$setOnInsert:{created:now,attempts:0,status:'active'},$set:{rawPath},$min:{started:now}},{upsert:true})
+    await events().updateOne({_id:id},{$setOnInsert:{created:now,attempts:0,status:'active'},$set:{rawPath,callId:typeof record.recording.call==='string'?record.recording.call:null,recordingClock:parsed&&Number.isFinite(parsed.getTime())?'cdr':'receive'},$min:{started:now}},{upsert:true})
   } else {
     await events().updateOne({_id:id},{$setOnInsert:{created:now,attempts:0,status:'active'},$min:{ended:now},$set:{reason:String(record.reason || 'normal')}},{upsert:true})
   }
@@ -49,7 +51,7 @@ async function finalize(job) {
   if (!size) throw new Error('Recording is not ready')
   const {confName,recipient,userName,ownerMissing}=await resolveRecordingRecipient(coSpaceId)
   const duration=formatDuration(Math.max(0,Math.floor((job.ended-job.started)/1000)))
-  await saveToArchive({id:job._id,name:confName,recipient:Array.isArray(recipient)?recipient.join(', '):recipient,userName,ownerMissing,accessEmails:ownerMissing?[]:(Array.isArray(recipient)?recipient:[recipient]).filter(v=>typeof v==='string'&&v.includes('@')).map(v=>v.trim().toLowerCase()),coSpaceId,fileName,path:'https://'+host+'/recordings/'+job._id,time:job.ended.toLocaleString('ru-RU'),timestamp:job.ended,duration,reason:job.reason,fileSize:(size/1048576).toFixed(1)+' MB',mailStatus:'pending',mailAttempts:0,aiStatus:process.env.AI_ENABLED==='true'?'pending':'skipped',aiAttempts:0,summary:null,transcript:null})
+  await saveToArchive({id:job._id,name:confName,recipient:Array.isArray(recipient)?recipient.join(', '):recipient,userName,ownerMissing,accessEmails:ownerMissing?[]:(Array.isArray(recipient)?recipient:[recipient]).filter(v=>typeof v==='string'&&v.includes('@')).map(v=>v.trim().toLowerCase()),coSpaceId,fileName,callId:job.callId||null,recordingStarted:job.started,recordingClock:job.recordingClock,path:'https://'+host+'/recordings/'+job._id,time:job.ended.toLocaleString('ru-RU'),timestamp:job.ended,duration,reason:job.reason,fileSize:(size/1048576).toFixed(1)+' MB',mailStatus:'pending',mailAttempts:0,aiStatus:process.env.AI_ENABLED==='true'?'pending':'skipped',aiAttempts:0,summary:null,transcript:null})
 }
 async function tick(io) {
   if(busy)return
