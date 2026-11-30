@@ -14,6 +14,8 @@ MAX_BYTES = MAX_SECONDS * 32000 + 65536
 torch.set_num_threads(max(1, min(16, int(os.getenv("PYANNOTE_THREADS", "6")))))
 torch.set_num_interop_threads(1)
 pipeline = Pipeline.from_pretrained("/model")
+if pipeline is None:
+    raise RuntimeError('Local Community-1 model not available')
 pipeline.to(torch.device("cpu"))
 lock = threading.Lock()
 
@@ -23,6 +25,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, payload):
         data = json.dumps(payload, allow_nan=False).encode()
+        if len(data) > 4 * 1024 * 1024:
+            status, data = 413, b'{"error":"oversized result"}'
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
@@ -84,4 +88,5 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             lock.release()
 
+print('Pyannote Community-1 ready (CPU, offline)', flush=True)
 ThreadingHTTPServer(("0.0.0.0", 8090), Handler).serve_forever()

@@ -84,7 +84,7 @@ export function cmsDiagnostics(req,res){if(!admin(req,res))return;res.set('Cache
 export async function queueDiarization(req,res){
  if(!admin(req,res))return
  if(!diarizationEnabled||process.env.AI_ENABLED!=='true')return res.status(409).send('Pyannote отключён')
- const r=await getHistoryCollection().updateOne({id:req.params.id,...liveFilter,aiStatus:'done',aiControl:{$exists:false},aiDeletedAt:{$exists:false},videoDeletedAt:{$exists:false},aiMailStatus:{$nin:['pending','processing']},'rawTranscriptSegments.0':{$exists:true}},{$set:{diarizationRequested:true,diarizationStatus:'pending',aiStatus:'pending',aiAttempts:0,aiNext:new Date(),aiMailStatus:'skipped',aiProgress:{stage:'diarization',completed:0,total:1,percent:0,updated:new Date()}}})
+ const r=await getHistoryCollection().updateOne({id:req.params.id,...liveFilter,aiStatus:'done',aiControl:{$exists:false},aiDeletedAt:{$exists:false},videoDeletedAt:{$exists:false},aiMailStatus:{$nin:['pending','processing']},transcript:{$type:'string'},'rawTranscriptSegments.0':{$exists:true}},{$set:{diarizationRequested:true,diarizationStatus:'pending',aiStatus:'pending',aiAttempts:0,aiNext:new Date(),aiMailStatus:'skipped',aiProgress:{stage:'diarization',completed:0,total:1,percent:0,updated:new Date()}}})
  if(!r.matchedCount)return res.sendStatus(409)
  res.redirect(303,'/operations/queues')
 }

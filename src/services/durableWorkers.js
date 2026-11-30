@@ -66,6 +66,7 @@ export async function startDurableWorkers(io) {
     let chunks
     try {
       let transcript=row.transcript,segments=row.transcriptSegments||[]
+      if(row.diarizationRequested&&!transcript)throw Error('Pyannote: отсутствует сохранённая транскрипция')
       if(!transcript) {
         await progress('extract',0,1)
         const file=await resolveMedia(row.coSpaceId,row.fileName)
@@ -89,6 +90,7 @@ export async function startDurableWorkers(io) {
           try{
             const data=await diarizeFile(await resolveMedia(row.coSpaceId,row.fileName))
             await progress('diarization',1,1)
+            if(!data.turns.length)throw Error('Pyannote returned no speech')
             const attributed=attributeTranscript(fresh.rawTranscriptSegments,row.speakerIntervals||[],row.participants||[],data)
             segments=attributed.segments;transcript=attributed.transcript
             const changed=transcript!==row.transcript

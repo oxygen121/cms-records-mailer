@@ -20,6 +20,8 @@ export async function diarizeFile(file){
   if(stat.size>=14400*32000)throw Error('Pyannote: audio exceeds four-hour limit')
   const response=await fetch(base+'/diarize',{method:'POST',headers:{'Content-Type':'audio/wav','Content-Length':String(stat.size)},body:createReadStream(wav),duplex:'half',redirect:'error',signal:AbortSignal.timeout(7200000)})
   if(!response.ok){await response.body?.cancel();throw Error('Pyannote HTTP '+response.status)}
+  const length=Number(response.headers.get('content-length'))
+  if(!Number.isFinite(length)||length<=0||length>4*1024*1024){await response.body?.cancel();throw Error('Pyannote: oversized result')}
   const data=await response.json()
   return validateDiarization(data)
  }finally{await fs.rm(dir,{recursive:true,force:true})}
