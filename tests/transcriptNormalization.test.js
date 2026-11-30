@@ -37,3 +37,14 @@ test('checkpoint reuse and revision isolation',async()=>{
  assert.equal(await checkpointed(cache,'whisper','b',run),2)
  assert.notEqual(checkpointId('r','one','whisper','a'),checkpointId('r','two','whisper','a'))
 })
+
+test('whisper.cpp injected newlines are not word boundaries',()=>{
+ const texts=[' я являюсь руковод','ителем службы',' охраны труда.']
+ const raw=parseRawWhisperSegments({text:texts.join('\n')+'\n',segments:make(texts)})
+ assert.equal(normalizeTranscriptSegments(raw)[0].text,'я являюсь руководителем службы охраны труда.')
+})
+test('trimmed legacy server output with no boundary evidence is not glued',()=>{
+ const texts=['работа','будет выполнена']
+ const raw=parseRawWhisperSegments({text:texts.join('\n'),segments:make(texts)})
+ assert.equal(normalizeTranscriptSegments(raw)[0].text,'работа будет выполнена')
+})

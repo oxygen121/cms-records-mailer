@@ -20,7 +20,15 @@ export function parseRawWhisperSegments(data,offset=0){
   cursor+=part.length
  }
  valid=valid&&cursor===full.length&&hasSpace
- return segments.map((s,i)=>({...s,rawText:source[i].text,joinPrevious:Boolean(valid&&joins[i]&&/[\p{L}]$/u.test(source[i-1]?.text.trim()||'')&&/^\p{Ll}/u.test(s.text))}))
+ // whisper.cpp output_str inserts a newline after every segment, even
+ // inside a word. In this case the untrimmed segment text is authoritative.
+ const newlineFormat=full===source.map(s=>s.text).join('\n').trim()
+ const hasRawBoundaries=source.some((s,i)=>i>0&&(/^\s/u.test(s.text)||/\s$/u.test(source[i-1].text)))
+ return segments.map((s,i)=>{
+  const rawJoin=i>0&&!/^\s/u.test(source[i].text)&&!/\s$/u.test(source[i-1].text)
+  const supported=newlineFormat&&hasRawBoundaries?rawJoin:valid&&joins[i]
+  return {...s,rawText:source[i].text,joinPrevious:Boolean(supported&&/[\p{L}]$/u.test(source[i-1]?.text.trim()||'')&&/^\p{Ll}/u.test(s.text))}
+ })
 }
 
 const speakerKey=s=>s.speaker?.participantId||null

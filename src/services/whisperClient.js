@@ -9,6 +9,9 @@ export async function transcribeAudioChunk(wavPath){
  form.append('file',new Blob([await fsp.readFile(wavPath)],{type:'audio/wav'}),path.basename(wavPath))
  form.append('response_format','verbose_json')
  form.append('temperature','0.0')
+ // whisper.cpp otherwise wraps at token boundaries (often inside Cyrillic words).
+ form.append('split_on_word','true')
+ form.append('max_len','160')
  const encoded=new Request(url,{method:'POST',body:form})
  return aiJson('Whisper',url,{headers:{'content-type':encoded.headers.get('content-type')},body:Buffer.from(await encoded.arrayBuffer())})
 }

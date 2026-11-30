@@ -41,4 +41,37 @@ for page in / /my-recordings /operations/queues /operations/diagnostics; do
   test -s "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
-echo "Docker startup, MongoDB health, login and operations pages OK"
+# Test real HTTP client against a local mock, not production AI or audio.
+docker compose exec -T app node --input-type=module - <<'JS'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import fs from 'node:fs/promises'
+const server=http.createServer(async(req,res)=>{
+ const parts=[]
+ for await(const b of req)parts.push(b)
+ const body=Buffer.concat(parts).toString()
+ if(req.url==='/inference'){
+  assert.match(body,/name="split_on_word"\r\n\r\ntrue/)
+  assert.match(body,/name="max_len"\r\n\r\n160/)
+  assert.match(body,/name="response_format"\r\n\r\nverbose_json/)
+  res.setHeader('Content-Type','application/json')
+  res.end(JSON.stringify({text:'test',segments:[{start:0,end:1,text:'test'}]}))
+ }else if(req.url==='/slow'){
+  setTimeout(()=>res.end('{}'),1500)
+ }else{res.statusCode=503;res.end('unavailable')}
+})
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+const url='http://127.0.0.1:'+server.address().port
+process.env.WHISPER_API_URL=url
+process.env.WHISPER_TIMEOUT_MS='1000'
+const {transcribeAudioChunk}=await import('./src/services/whisperClient.js')
+const {aiJson}=await import('./src/services/aiHttp.js')
+const file='/tmp/ci-ai-mock.wav'
+try{
+ await fs.writeFile(file,'mock WAV')
+ assert.equal((await transcribeAudioChunk(file)).text,'test')
+ await assert.rejects(aiJson('Whisper',url+'/error',{body:'x'}),/HTTP 503/)
+ await assert.rejects(aiJson('Whisper',url+'/slow',{body:'x'}),/Whisper request failed/)
+}finally{await fs.rm(file,{force:true});server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
+JS
+echo "Docker startup, MongoDB health, login, operations pages and AI HTTP mock OK"
