@@ -70,9 +70,19 @@ export async function reattributeSpeakers(req,res){
   const fresh=await collectRecordingTimeline(event).catch(()=>null)
   if(fresh&&fresh.observedSeconds>0&&fresh.observedSeconds>=observedSeconds-0.01){intervals=fresh.intervals;participants=fresh.participants;observedSeconds=fresh.observedSeconds}
  }
+ const originalDiarization=row.diarization
+ if(req.body?.cluster){
+  const cluster=req.body.cluster
+  if(!originalDiarization?.turns?.some(t=>t.cluster===cluster))return res.status(409).send('Голос отсутствует в записи')
+  const person=participants.find(p=>p.participantId===req.body.participantId)
+  if(req.body.participantId && !person)return res.status(400).send('Участник отсутствует в записи')
+  const confirmedSpeakers=(originalDiarization.confirmedSpeakers||[]).filter(p=>p.cluster!==cluster)
+  if(person)confirmedSpeakers.push({cluster,participantId:person.participantId,name:person.name})
+  row.diarization={...originalDiarization,confirmedSpeakers}
+ }
  const result=attributeTranscript(row.rawTranscriptSegments,intervals,participants,row.diarization||null)
  const changed=result.transcript!==row.transcript
- const update=await db.updateOne({...filter,_id:row._id,transcript:row.transcript,aiRevision:row.aiRevision??null},{$set:{speakerIntervals:intervals,participants,speakerObservedSeconds:observedSeconds,transcript:result.transcript,transcriptSegments:result.segments,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3,speakerSummaryStale:Boolean(row.speakerSummaryStale||changed&&row.summary),...(changed?{editedTranscript:null}:{})}})
+ const update=await db.updateOne({...filter,diarization:originalDiarization??null,_id:row._id,transcript:row.transcript,aiRevision:row.aiRevision??null},{$set:{...(req.body?.cluster?{diarization:row.diarization}:{}),speakerIntervals:intervals,participants,speakerObservedSeconds:observedSeconds,transcript:result.transcript,transcriptSegments:result.segments,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3,speakerSummaryStale:Boolean(row.speakerSummaryStale||changed&&row.summary),...(changed?{editedTranscript:null}:{})}})
  if(!update.matchedCount)return res.sendStatus(409)
  res.redirect(303,'/recordings/'+encodeURIComponent(id))
 }
