@@ -1,13 +1,11 @@
-# CMS Records 1.1.0-rc.4
+# CMS Records 1.1.0-rc.5
 
-UI release candidate based on RC3.
+Email design release based on RC4.
 
-- One responsive CMS Records design system for library, administration, archive, audit, queues, diagnostics, AI settings, recording details and sign-in.
-- Shared navigation, theme, profile, favicon and footer. Footer displays the actual package version, without personal copyright text. Source license and attribution remain unchanged.
-- More readable data tables, status pills, dashboard cards, recording layout, and CMS Events metrics.
-- Keyboard focus, reduced-motion support, improved dialog focus, responsive layouts.
-- Escape untrusted dynamic table data and use local recording URLs.
-- Extended smoke tests verify authenticated pages, common header, and version footer.
-- No changes to CMS/CDR processing, AI models, SMTP transport, video streaming, NFS or database schema. Existing environment and model files remain in place.
-- Real-browser visual review on target VM is still required.
-
+- Unified branded recording and AI-summary HTML emails, with a shared responsive 640px table layout, inline styles, Outlook conditional width and button spacing, dark-mode CSS for compatible clients, and no remote images or fonts.
+- Clear primary watch action, secondary download link, metadata, fallback URL, and localized preheader.
+- Follow-up notice shown only when AI and AI email are enabled; attachment notice only when a transcript is attached. Notification time is labeled explicitly, not represented as the conference start time.
+- Safe, basic Markdown rendering with proper list containers; AI-review disclaimer.
+- Russian, English and Spanish templates; render and escaping checks in CI.
+- SMTP transport, credentials, CMS, NFS, AI processing, model configuration and database schema unchanged.
+- Actual Outlook desktop and dark-mode rendering requires validation in the target mail client; CI checks rendered HTML, not client screenshots.

@@ -1,7 +1,7 @@
 name: Release candidate
 on:
   push:
-    branches: [release/1.1.0-rc.4]
+    branches: [release/1.1.0-rc.5]
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: gh release create v1.1.0-rc.4 --target "$GITHUB_SHA" --prerelease --title "CMS Records 1.1.0-rc.4" --notes-file RELEASE_NOTES.md
+      - run: gh release create v1.1.0-rc.5 --target "$GITHUB_SHA" --prerelease --title "CMS Records 1.1.0-rc.5" --notes-file RELEASE_NOTES.md
         env:
           GH_TOKEN: ${{ github.token }}

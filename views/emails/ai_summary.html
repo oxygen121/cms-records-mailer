@@ -1,26 +1,13 @@
-<!--
-  @file views/emails/ai_summary.html
-  @copyright 2026 Sergey Sergeev
-  @license Apache-2.0
-
-  SPDX-License-Identifier: Apache-2.0
--->
-<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 680px; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff">
-  <!-- Email header -->
-  <div style="background-color: #0f172a; padding: 20px; color: #f8fafc; text-align: center">
-    <h2 style="margin: 0; font-size: 18px"><%= it.t('emails.aiHeader') %></h2>
-  </div>
-
-  <!-- Main email body with rendered Markdown summary -->
-  <div style="padding: 28px; line-height: 1.65; color: #1e293b">
-    <p style="margin-top: 0"><%= it.t('emails.greeting') %> <strong><%= it.userName %></strong>!</p>
-    <p><%= it.t('emails.aiIntro') %> <strong>“<%= it.confName %>”</strong> (<%= it.duration %>):</p>
-
-    <div style="background: #f8fafc; padding: 20px; border-radius: 10px; margin: 20px 0; border: 1px solid #e2e8f0; font-size: 14px; color: #0f172a"><%~ it.summaryHtml %></div>
-
-    <p style="font-size: 13px; color: #475569; margin-bottom: 0">📎 <%~ it.t('emails.aiAttachmentNote') %></p>
-  </div>
-
-  <!-- Email footer -->
-  <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px; text-align: center; font-size: 12px; color: #64748b"><%= it.t('emails.aiFooter') %></div>
-</div>
+<!-- SPDX-License-Identifier: Apache-2.0; Copyright 2026 Sergey Sergeev -->
+<% layout('./layout') %>
+<p style="margin:0 0 12px;"><%= it.t('emails.greeting') %> <strong><%= it.userName %></strong>!</p>
+<p style="margin:0 0 20px;"><%= it.t('emails.aiIntroPlain') %></p>
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="email-soft email-border" bgcolor="#f1f5fb" style="width:100%;background-color:#f1f5fb;border:1px solid #dce4ef;border-radius:12px;">
+<tr><td style="padding:18px 20px 5px;color:#53657c;font-size:12px;font-weight:bold;" class="email-muted"><%= it.t('emails.confLabel') %></td></tr>
+<tr><td class="email-ink" style="padding:0 20px 6px;font-size:20px;line-height:27px;color:#17243a;font-weight:bold;word-break:break-word;"><%= it.confName %></td></tr>
+<tr><td class="email-muted" style="padding:0 20px 18px;font-size:13px;color:#53657c;"><%= it.t('emails.durationLabel') %> <%= it.duration %></td></tr>
+</table>
+<h2 class="email-ink" style="margin:28px 0 12px;font-size:20px;line-height:27px;color:#17243a;"><%= it.t('emails.summaryTitle') %></h2>
+<div class="email-content email-ink" style="font-size:15px;line-height:24px;color:#17243a;overflow-wrap:anywhere;"><%~ it.summaryHtml %></div>
+<% if(it.hasAttachment){ %><table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="email-soft email-border" bgcolor="#f1f5fb" style="width:100%;margin-top:24px;background-color:#f1f5fb;border:1px solid #dce4ef;"><tr><td class="email-ink" style="padding:16px;color:#17243a;font-size:13px;line-height:21px;"><strong><%= it.t('emails.attachmentTitle') %></strong><br><%= it.t('emails.aiAttachmentPlain') %></td></tr></table><% } %>
+<p class="email-muted" style="margin:24px 0 0;font-size:12px;line-height:19px;color:#53657c;"><%= it.t('emails.aiReviewNote') %></p>

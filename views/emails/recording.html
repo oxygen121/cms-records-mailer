@@ -1,47 +1,25 @@
-<!--
-  @file views/emails/recording.html
-  @copyright 2026 Sergey Sergeev
-  @license Apache-2.0
-
-  SPDX-License-Identifier: Apache-2.0
--->
-<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff">
-  <!-- Status-colored email header -->
-  <% if (it.ownerMissing) { %>
-  <div style="background-color: #e11d48; padding: 20px; color: white; text-align: center">
-    <h2 style="margin: 0; font-size: 18px"><%= it.t('emails.recordingReady') %></h2>
-  </div>
-  <% } else { %>
-  <div style="background-color: #2563eb; padding: 20px; color: white; text-align: center">
-    <h2 style="margin: 0; font-size: 18px"><%= it.t('emails.recordingReady') %></h2>
-  </div>
-  <% } %>
-
-  <!-- Main email body -->
-  <div style="padding: 28px; line-height: 1.6; color: #1e293b">
-    <p style="margin-top: 0"><%= it.t('emails.greeting') %> <strong><%= it.userName %></strong>!</p>
-    <p><%~ it.t('emails.recordingIntro') %></p>
-
-    <!-- Recording metadata summary card -->
-    <div style="background: #f8fafc; padding: 16px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #2563eb">
-      <div style="margin-bottom: 6px"><strong><%= it.t('emails.confLabel') %></strong> <%= it.confName %></div>
-      <div style="margin-bottom: 6px"><strong><%= it.t('emails.durationLabel') %></strong> <%= it.duration %></div>
-      <div><strong><%= it.t('emails.dateLabel') %></strong> <%= it.time %></div>
-    </div>
-
-    <!-- Warning banner when room owner could not be resolved -->
-    <% if (it.ownerMissing) { %>
-    <div style="background: #fffbeb; color: #92400e; padding: 14px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; border: 1px solid #fde68a"><strong><%= it.t('emails.ownerMissingTitle') %></strong> <%= it.t('emails.ownerMissingBody') %></div>
-    <% } %>
-
-    <!-- Action buttons -->
-    <div style="text-align: center; margin: 28px 0 12px">
-      <a href="<%= it.networkPath %>" style="display: inline-block; width: 180px; padding: 11px 0; margin: 0 8px 10px; background-color: #10b981; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 13px; border-radius: 8px"><%= it.t('emails.watchBtn') %></a>
-      <a href="<%= it.downloadUrl %>" style="display: inline-block; width: 180px; padding: 11px 0; margin: 0 8px 10px; background-color: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 13px; border-radius: 8px"><%= it.t('emails.downloadBtn') %></a>
-      <div style="margin-top: 10px; font-size: 12px; color: #64748b"><%= it.t('emails.fileSizeLabel') %> <strong><%= it.fileSize %></strong> • <%= it.t('emails.aiFollowupNote') %></div>
-    </div>
-  </div>
-
-  <!-- Email footer -->
-  <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px; text-align: center; font-size: 12px; color: #64748b"><%= it.t('emails.recordingFooter') %></div>
-</div>
+<!-- SPDX-License-Identifier: Apache-2.0; Copyright 2026 Sergey Sergeev -->
+<% layout('./layout') %>
+<p style="margin:0 0 12px;"><%= it.t('emails.greeting') %> <strong><%= it.userName %></strong>!</p>
+<p style="margin:0 0 24px;"><%= it.t('emails.recordingIntroPlain') %></p>
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="email-soft email-border" bgcolor="#f1f5fb" style="width:100%;background-color:#f1f5fb;border:1px solid #dce4ef;border-radius:12px;">
+<tr><td style="padding:18px 20px 4px;color:#53657c;font-size:12px;line-height:18px;font-weight:bold;" class="email-muted"><%= it.t('emails.confLabel') %></td></tr>
+<tr><td class="email-ink" style="padding:0 20px 16px;color:#17243a;font-size:20px;font-weight:bold;line-height:27px;overflow-wrap:anywhere;word-break:break-word;"><%= it.confName %></td></tr>
+<tr><td style="padding:0 20px 18px;">
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width:100%;">
+<tr><td width="42%" class="email-muted" valign="top" style="padding:8px 8px 8px 0;color:#53657c;font-size:13px;border-top:1px solid #dce4ef;"><%= it.t('emails.durationLabel') %></td><td class="email-ink" valign="top" style="padding:8px 0;color:#17243a;font-weight:bold;font-size:14px;border-top:1px solid #dce4ef;"><%= it.duration %></td></tr>
+<tr><td class="email-muted" valign="top" style="padding:8px 8px 8px 0;color:#53657c;font-size:13px;"><%= it.t('emails.fileSizeLabel') %></td><td class="email-ink" valign="top" style="padding:8px 0;color:#17243a;font-weight:bold;font-size:14px;"><%= it.fileSize || '—' %></td></tr>
+<tr><td class="email-muted" valign="top" style="padding:8px 8px 0 0;color:#53657c;font-size:13px;"><%= it.t('emails.readyDateLabel') %></td><td class="email-ink" valign="top" style="padding:8px 0 0;color:#17243a;font-size:14px;"><%= it.time %></td></tr>
+</table></td></tr></table>
+<% if(it.ownerMissing){ %>
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top:20px;"><tr><td class="email-warning" bgcolor="#fff4dd" style="padding:14px 16px;background-color:#fff4dd;border:1px solid #e6c785;color:#744600;font-size:13px;line-height:21px;"><strong><%= it.t('emails.ownerMissingTitle') %></strong> <%= it.t('emails.ownerMissingBody') %></td></tr></table>
+<% } %>
+<table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin-top:26px;">
+<tr><td bgcolor="#2456d4" style="background-color:#2456d4;border-radius:9px;mso-padding-alt:0;">
+<a href="<%= it.networkPath %>" style="display:inline-block;background-color:#2456d4;border:1px solid #2456d4;border-radius:9px;color:#ffffff;font-family:Arial,'Segoe UI',sans-serif;font-size:15px;font-weight:bold;line-height:22px;text-decoration:none;padding:13px 22px;mso-padding-alt:0;text-underline-color:#2456d4;"><!--[if mso]><i style="letter-spacing:22px;mso-font-width:-100%;mso-text-raise:20pt">&nbsp;</i><![endif]--><span style="mso-text-raise:9pt;color:#ffffff;"><%= it.t('emails.watchBtn') %></span><!--[if mso]><i style="letter-spacing:22px;mso-font-width:-100%">&nbsp;</i><![endif]--></a>
+</td></tr>
+<tr><td style="padding-top:17px;"><a href="<%= it.downloadUrl %>" class="email-link" style="color:#2456d4;font-size:14px;font-weight:bold;text-decoration:underline;"><%= it.t('emails.downloadBtn') %></a></td></tr>
+</table>
+<% if(it.aiFollowup){ %><p class="email-muted" style="margin:24px 0 0;color:#53657c;font-size:13px;line-height:21px;"><%= it.t('emails.aiFollowupNote') %></p><% } %>
+<p class="email-muted" style="margin:24px 0 4px;color:#53657c;font-size:12px;line-height:19px;"><%= it.t('emails.fallbackLinkLabel') %></p>
+<p style="margin:0;font-size:12px;line-height:19px;word-break:break-all;"><a class="email-link" href="<%= it.networkPath %>" style="color:#2456d4;text-decoration:underline;"><%= it.networkPath %></a></p>

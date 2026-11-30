@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="<%= it.lang || 'en' %>" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title><%= it.heading %></title>
+<style>
+:root{color-scheme:light dark;supported-color-schemes:light dark}
+table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt}
+a{word-wrap:break-word}
+@media screen and (max-width:640px){.outer-pad{padding:12px 8px!important}.content-pad{padding-left:20px!important;padding-right:20px!important}.hero-title{font-size:26px!important}.email-card{width:100%!important}}
+@media(prefers-color-scheme:dark){.email-bg{background-color:#0e1625!important}.email-card,.email-body{background-color:#162236!important;color:#e7edf7!important}.email-border{border-color:#30405a!important}.email-ink{color:#e7edf7!important}.email-muted{color:#b4c3d8!important}.email-soft{background-color:#202f46!important}.email-link{color:#a4bcff!important}.email-warning{background-color:#392d18!important;color:#ffe0a2!important;border-color:#785c2b!important}.email-footer{background-color:#111c2c!important}.email-content,.email-content h2,.email-content h3,.email-content h4,.email-content p,.email-content li{color:#e7edf7!important}}
+</style>
+</head>
+<body class="email-bg" style="margin:0;padding:0;background-color:#f4f6fb;color:#17243a;font-family:Arial,'Segoe UI',sans-serif;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+<div style="display:none;font-size:1px;line-height:1px;color:#f4f6fb;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;"><%= it.preheader %></div>
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" class="email-bg" bgcolor="#f4f6fb" style="width:100%;background-color:#f4f6fb;">
+<tr><td align="center" class="outer-pad" style="padding:32px 12px;">
+<!--[if mso]><table role="presentation" width="640" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" align="center" border="0" cellspacing="0" cellpadding="0" bgcolor="#ffffff" class="email-card email-border" style="width:100%;max-width:640px;background-color:#ffffff;border:1px solid #dce4ef;border-radius:16px;">
+<tr><td bgcolor="#18335e" class="content-pad" style="padding:24px 32px 26px;background-color:#18335e;color:#ffffff;border-radius:15px 15px 0 0;">
+<table role="presentation" border="0" cellspacing="0" cellpadding="0"><tr><td width="38" height="38" align="center" valign="middle" bgcolor="#2456d4" style="width:38px;height:38px;background-color:#2456d4;color:#ffffff;font-family:Arial,sans-serif;font-size:19px;border-radius:9px;">&#9654;</td><td style="padding-left:12px;color:#ffffff;font-family:Arial,sans-serif;font-size:17px;font-weight:bold;"> <%= it.brandName || 'CMS Records' %></td></tr></table>
+<p style="margin:24px 0 8px;color:#d0def5;font-size:12px;line-height:18px;font-weight:bold;letter-spacing:1px;"><%= it.eyebrow %></p>
+<h1 class="hero-title" style="margin:0;color:#ffffff;font-family:Arial,'Segoe UI',sans-serif;font-size:30px;font-weight:bold;line-height:37px;mso-line-height-rule:at-least;"><%= it.heading %></h1>
+</td></tr>
+<tr><td class="content-pad email-body email-ink" bgcolor="#ffffff" style="padding:30px 32px;background-color:#ffffff;color:#17243a;font-family:Arial,'Segoe UI',sans-serif;font-size:15px;line-height:24px;mso-line-height-rule:at-least;">
+<%~ it.body %>
+</td></tr>
+<tr><td class="content-pad email-footer email-border email-muted" bgcolor="#f8fafd" style="padding:19px 32px;background-color:#f8fafd;border-top:1px solid #dce4ef;color:#53657c;font-size:12px;line-height:19px;border-radius:0 0 15px 15px;">
+<strong><%= it.brandName || 'CMS Records' %></strong><br><%= it.footerText %>
+</td></tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table>
+</body></html>

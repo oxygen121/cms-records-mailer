@@ -12,6 +12,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import logger from '../utils/logger.js'
 import { smtpConfig } from '../utils/smtpConfig.js'
+import {markdownToEmailHtml} from '../utils/emailMarkdown.js'
 import { t, SYSTEM_LANG } from '../utils/i18n.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -22,7 +23,9 @@ const mailDomain = smtp.host.includes('.') ? smtp.host.split('.').slice(1).join(
 const sender = process.env.SMTP_FROM || 'CMS Recorder <cms-recorder@'+mailDomain+'>'
 
 const emailT = (key, vars) => t(SYSTEM_LANG, key, vars)
-const dateLocale = SYSTEM_LANG === 'ru' ? 'ru-RU' : 'en-US'
+const dateLocale = ({ru:'ru-RU',en:'en-US',es:'es-ES'})[SYSTEM_LANG] || 'en-US'
+const brandName=process.env.PORTAL_NAME || 'CMS Records'
+const emailContext=(kind,confName)=>({t:emailT,lang:SYSTEM_LANG,brandName,heading:emailT(kind==='recording'?'emails.recordingReady':'emails.aiHeader'),eyebrow:emailT(kind==='recording'?'emails.recordingEyebrow':'emails.aiEyebrow'),preheader:emailT(kind==='recording'?'emails.recordingSubject':'emails.aiSubject',{confName}),footerText:emailT(kind==='recording'?'emails.recordingFooter':'emails.aiFooter')})
 
 /**
  * Pooled SMTP transport configured for internal relay delivery without TLS/auth overhead.
@@ -55,7 +58,8 @@ export async function sendRecordingEmail(to, networkPath, confName, ownerMissing
   try {
     const recipientsLabel = Array.isArray(to) ? to.join(', ') : to
     const html = await eta.renderAsync('recording.html', {
-      t: emailT,
+      ...emailContext('recording',confName),
+      aiFollowup:process.env.AI_ENABLED==='true'&&process.env.AI_EMAIL_ENABLED!=='false',
       userName,
       confName,
       networkPath,
@@ -71,7 +75,7 @@ export async function sendRecordingEmail(to, networkPath, confName, ownerMissing
       to,
       subject: emailT('emails.recordingSubject', { confName }),
       html,
-      text: emailT('emails.recordingText', { userName, confName, duration, networkPath }),
+      text: emailT('emails.recordingText', { userName, confName, duration, networkPath })+'\n'+emailT('emails.downloadBtn')+': '+(downloadUrl||networkPath+'?download=1')+'\n'+emailT('emails.fileSizeLabel')+' '+(fileSizeText||'—'),
     }
 
     try {
@@ -108,9 +112,11 @@ export async function sendAiSummaryEmail(to, confName, duration, summaryMarkdown
     const recipientsLabel = Array.isArray(to) ? to.join(', ') : to
     const userName = recipientsLabel.includes('@') ? recipientsLabel.split('@').at(0) : emailT('emails.defaultUser')
     const summaryHtml = markdownToEmailHtml(summaryMarkdown)
+    const hasAttachment=process.env.AI_EMAIL_TRANSCRIPT!=='false'&&Boolean(fullTranscript)
 
     const html = await eta.renderAsync('ai_summary.html', {
-      t: emailT,
+      ...emailContext('ai',confName),
+      hasAttachment,
       userName,
       confName,
       duration,
@@ -126,7 +132,7 @@ export async function sendAiSummaryEmail(to, confName, duration, summaryMarkdown
       subject: emailT('emails.aiSubject', { confName }),
       html,
       text: emailT('emails.aiText', { confName, summaryMarkdown }),
-      attachments: process.env.AI_EMAIL_TRANSCRIPT === 'false' ? [] : [
+      attachments: !hasAttachment ? [] : [
         {
           filename: `${safeFileName}_transcript.txt`,
           content: fullTranscript,
@@ -149,27 +155,6 @@ export async function sendAiSummaryEmail(to, confName, duration, summaryMarkdown
  * @param {string} markdownText - Raw Markdown text.
  * @returns {string} Sanitized HTML string suitable for email templates.
  */
-function markdownToEmailHtml(markdownText) {
-  return escapeHtml(markdownText)
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/^### (.+)$/gm, '<h4 style="margin:14px 0 6px;color:#0f172a;">$1</h4>')
-    .replace(/^- (.+)$/gm, '<li style="margin-bottom:4px;">$1</li>')
-    .replace(/\n/g, '<br />')
-}
-
-/**
- * Escapes `<`, `>`, and `&` characters to prevent HTML injection in email templates.
- *
- * @param {string} str - Raw input string.
- * @returns {string} HTML-escaped string.
- */
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-}
-
 export async function verifySmtp() { return transporter.verify() }
 
 export async function sendTestMail(to){const info=await transporter.sendMail({from:sender,to,subject:'CMS Records — SMTP test',text:'Test message. No recording data.'});if(info.rejected?.length||!info.accepted?.length)throw new Error('SMTP recipient rejected')}
