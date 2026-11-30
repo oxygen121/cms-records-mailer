@@ -1,4 +1,5 @@
 export function authorized(entry,session){
+ if(entry.deletedAt||entry.retentionJob)return false
  if(session?.isAdmin)return true
  const email=session?.user?.email
  return Boolean(email && Array.isArray(entry.accessEmails) && entry.accessEmails.includes(email))

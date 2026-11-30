@@ -25,7 +25,7 @@ function worker(status,attempts,next,filter,run,success,io) {
     busy=true
     const db=getHistoryCollection()
     try {
-      const row=await db.findOneAndUpdate({[status]:'pending',...due(next),...filter,...(status==='aiStatus'?{aiControl:{$exists:false}}:{})},{$set:{[status]:'processing'},$inc:{[attempts]:1}},{sort:status==='aiStatus'?{aiPriority:-1,timestamp:1}:{timestamp:1},returnDocument:'after'})
+      const row=await db.findOneAndUpdate({[status]:'pending',deletedAt:{$exists:false},retentionJob:{$exists:false},...due(next),...filter,...(status==='aiStatus'?{aiControl:{$exists:false}}:{})},{$set:{[status]:'processing'},$inc:{[attempts]:1}},{sort:status==='aiStatus'?{aiPriority:-1,timestamp:1}:{timestamp:1},returnDocument:'after'})
       if(!row)return
       try {
         const fields=await run(row)
@@ -48,18 +48,18 @@ export async function startDurableWorkers(io) {
   await dbReady
   const db=getHistoryCollection()
   const checkpoints=mongoClient.db().collection('ai_checkpoints')
-  await checkpoints.createIndex({created:1},{expireAfterSeconds:30*86400})
+  await checkpoints.createIndex({recordingId:1})
   await db.updateMany({aiStatus:'processing',aiControl:{$in:['paused','cancelled']}},[{$set:{aiStatus:'$aiControl'}},{$unset:['aiControl','aiNext','aiStatusError']}])
   for(const field of ['mailStatus','aiStatus','aiMailStatus']) await db.updateMany({[field]:'processing'},{$set:{[field]:'pending'}})
-  const mail=worker('mailStatus','mailAttempts','mailNext',{},async row=>{
+  const mail=worker('mailStatus','mailAttempts','mailNext',{videoDeletedAt:{$exists:false}},async row=>{
     if(!row.recipient) return {mailStatus:'skipped'}
     await sendRecordingEmail(row.recipient,row.path,row.name,row.ownerMissing,row.duration,row.userName || 'Colleague',row.fileSize,row.path+'?download=1')
   },'success',io)
-  const ai=worker('aiStatus','aiAttempts','aiNext',{},async row=>{
+  const ai=worker('aiStatus','aiAttempts','aiNext',{aiDeletedAt:{$exists:false},videoDeletedAt:{$exists:false}},async row=>{
     const revision=row.aiRevision||'legacy'
     const settings=row.aiJobSettings||await getAiSettings()
     await db.updateOne({_id:row._id},{$set:{aiJobSettings:settings}})
-    const cache={read:async(kind,key)=>(await checkpoints.findOne({_id:checkpointId(row.id,revision,kind,key)}))?.value,write:async(kind,key,value)=>{await checkpoints.updateOne({_id:checkpointId(row.id,revision,kind,key)},{$set:{value,created:new Date()}},{upsert:true})}}
+    const cache={read:async(kind,key)=>(await checkpoints.findOne({_id:checkpointId(row.id,revision,kind,key)}))?.value,write:async(kind,key,value)=>{await checkpoints.updateOne({_id:checkpointId(row.id,revision,kind,key)},{$set:{value,recordingId:row.id,created:new Date()}},{upsert:true})}}
     const progress=async(stage,completed,total)=>{const current=await db.findOne({_id:row._id},{projection:{aiControl:1}});if(isControlledState(current?.aiControl))throw new AiControlError(current.aiControl);await db.updateOne({_id:row._id},{$set:{aiProgress:{stage,completed,total,percent:total?Math.floor(completed*100/total):null,updated:new Date()}}})}
     let chunks
     try {
@@ -86,7 +86,7 @@ export async function startDurableWorkers(io) {
       return {summary,transcript,speakerSummaryStale:false,aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()},aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}
     } finally {if(chunks)await fs.rm(chunks,{recursive:true,force:true})}
   },'done',io)
-  const aiMail=worker('aiMailStatus','aiMailAttempts','aiMailNext',{aiStatus:'done',speakerSummaryStale:{$ne:true}},async row=>{
+  const aiMail=worker('aiMailStatus','aiMailAttempts','aiMailNext',{aiStatus:'done',aiDeletedAt:{$exists:false},speakerSummaryStale:{$ne:true}},async row=>{
     if(process.env.AI_EMAIL_ENABLED==='false'||!row.recipient)return {aiMailStatus:'skipped'}
     await sendAiSummaryEmail(row.recipient,row.name,row.duration,row.summary,row.transcript)
   },'success',io)

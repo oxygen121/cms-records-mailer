@@ -27,7 +27,9 @@ import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
 import { startCmsEvents } from './src/services/cmsEvents.js'
 import { startDurableWorkers } from './src/services/durableWorkers.js'
 import {startMediaMaintenance} from './src/services/faststart.js'
-import { dbReady, isMongoAlive } from './src/utils/db.js'
+import {loadRetention} from './src/services/retentionSettings.js'
+import {startRetention} from './src/services/retention.js'
+import { dbReady, isMongoAlive,getHistoryCollection } from './src/utils/db.js'
 import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers, clearMediaCache } from './src/controllers/operationsController.js'
 import { changeGuest, guestMedia } from './src/controllers/guestController.js'
 import webRoutes from './src/routes/webRoutes.js'
@@ -97,25 +99,13 @@ app.use((req, res, next) => {
   next()
 })
 
-// Serve recorded MP4 files with audit logging and inline/attachment disposition toggle
-app.use(
-  '/spaces',
-  (req, res, next) => req.session?.isAdmin ? next() : res.sendStatus(401),
-  (req, res, next) => /\.mp4$/i.test(req.path) ? next() : res.sendStatus(404),
-  auditMiddleware,
-  express.static(STORAGE_PATH, {
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.mp4')) {
-        if (res.req.url.includes('download=1')) {
-          res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(path.basename(filePath))}"`)
-        } else {
-          res.setHeader('Content-Disposition', 'inline')
-        }
-        res.setHeader('Content-Type', 'video/mp4')
-      }
-    },
-  }),
-)
+// Legacy direct file URLs must not bypass archive access/deletion checks.
+app.get('/spaces/:room/:file',async(req,res)=>{
+ if(!req.session?.isAdmin)return res.sendStatus(401)
+ const row=await getHistoryCollection().findOne({coSpaceId:req.params.room,fileName:req.params.file,deletedAt:{$exists:false},retentionJob:{$exists:false},videoDeletedAt:{$exists:false}},{projection:{id:1}})
+ if(!row)return res.sendStatus(404)
+ res.redirect(302,'/recordings/'+encodeURIComponent(row.id)+(req.query.download==='1'?'?download=1':'/media'))
+})
 
 // Detect browser language or `lang` cookie and inject `res.locals.t` into Eta views
 app.use(i18nMiddleware)
@@ -180,10 +170,12 @@ global.io.engine.use(sessionMiddleware)
 global.io.use((socket, next) => socket.request.session?.isAdmin ? next() : next(new Error('Unauthorized')))
 app.set('io', global.io)
 await dbReady
+await loadRetention()
 await startCmsEvents()
 await startCdrWorker(global.io)
 await startDurableWorkers(global.io)
 startMediaMaintenance()
+await startRetention(global.io)
 startHealthCheck(global.io)
 startAiHealthCheck(global.io)
 

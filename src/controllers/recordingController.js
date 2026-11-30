@@ -9,6 +9,8 @@ import {excludedParticipant} from '../utils/participantIdentity.js'
 import {formatTimecode} from '../utils/speakerTimeline.js'
 import {participantLabels} from '../utils/speakerAttribution.js'
 import { makeDocx } from '../utils/docxExport.js'
+import {trackRecording} from '../utils/recordingUse.js'
+import {liveFilter,visibleFilter} from '../utils/retentionPolicy.js'
 export {authorized}
 const signedIn=req=>Boolean(req.session?.user||req.session?.isAdmin)
 function requireLogin(req,res){if(signedIn(req))return true;res.redirect(oidcEnabled?'/auth/oidc?returnTo='+encodeURIComponent(req.originalUrl):'/login');return false}
@@ -16,7 +18,8 @@ async function entryFor(req,res){
  if(!requireLogin(req,res))return null
  const db=getHistoryCollection()
  if(!db){res.sendStatus(503);return null}
- const entry=await db.findOne({id:req.params.id})
+ if(!trackRecording(req.params.id,res)){if(!res.destroyed)res.sendStatus(409);return null}
+ const entry=await db.findOne({id:req.params.id,...liveFilter})
  if(!entry||!authorized(entry,req.session)){res.sendStatus(404);return null}
  return entry
 }
@@ -26,12 +29,13 @@ export async function recordingPage(req,res,next){
  entry.participants=(entry.participants||[]).filter(p=>!excludedParticipant(p))
  entry.cdrParticipants=(entry.cdrParticipants||[]).filter(p=>!excludedParticipant(p))
  let playback={state:'unavailable',key:null}
- try{playback=await playbackVariant(await resolveMedia(entry.coSpaceId,entry.fileName))}catch{}
+ if(!entry.videoDeletedAt)try{playback=await playbackVariant(await resolveMedia(entry.coSpaceId,entry.fileName))}catch{}
  res.render('recording',{entry,playback,formatTimecode,participantLabels:participantLabels(entry.participants,entry.speakerIntervals||[])})
 }
 export async function serveRecording(req,res,next){
  const started=performance.now()
  const entry=await entryFor(req,res);if(!entry)return
+ if(entry.videoDeletedAt)return res.sendStatus(410)
  let file;try{file=await resolveMedia(entry.coSpaceId,entry.fileName)}catch{return res.sendStatus(404)}
  const download=req.query.download==='1'
  let lease=null
@@ -49,7 +53,7 @@ export async function serveRecording(req,res,next){
 export async function myRecordings(req,res){
  if(!requireLogin(req,res))return
  const db=getHistoryCollection();if(!db)return res.sendStatus(503)
- const filter=req.session.isAdmin?{}:{accessEmails:req.session.user.email}
+ const filter={...visibleFilter,...(req.session.isAdmin?{}:{accessEmails:req.session.user.email})}
  const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,100):''
  if(q)filter.name={$regex:escapeRegex(q),$options:'i'}
  const page=Math.max(1,Math.min(10000,parseInt(req.query.page,10)||1))
@@ -72,7 +76,7 @@ export async function updateAccess(req,res){
  const email=normalizeEmail(req.body.email)
  if(!email||!['grant','revoke'].includes(req.body.action))return res.status(400).send('Invalid email or action')
  const op=req.body.action==='grant'?{$addToSet:{accessEmails:email}}:{$pull:{accessEmails:email}}
- await getHistoryCollection().updateOne({id:entry.id},op)
+ await getHistoryCollection().updateOne({id:entry.id,...liveFilter},op)
  await mongoClient.db().collection('access_changes').insertOne({recordingId:entry.id,actor:req.session.user?.email||'local-admin',email,action:req.body.action,timestamp:new Date()})
  res.redirect(303,'/recordings/'+encodeURIComponent(entry.id))
 }

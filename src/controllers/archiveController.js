@@ -11,6 +11,7 @@ import { sendRecordingEmail } from '../services/mailer.js'
 import { recordingsCache } from '../cdrProcessor.js'
 import * as healthService from '../services/healthCheck.js'
 import logger from '../utils/logger.js'
+import {liveFilter} from '../utils/retentionPolicy.js'
 
 /**
  * Renders the main real-time monitoring dashboard (`views/index.html`).
@@ -82,7 +83,7 @@ export async function getRecordAiData(req, res) {
     const dbCollection = global.dbCollection
     if (!dbCollection) return res.status(500).json({ error: 'Database not initialized' })
 
-    const entry = await dbCollection.findOne({ id: req.params.id }, { projection: { _id: 0, id: 1, name: 1, time: 1, duration: 1, aiStatus: 1, summary: 1, transcript: 1, aiError: 1 } })
+    const entry = await dbCollection.findOne({ id: req.params.id,...liveFilter }, { projection: { _id: 0, id: 1, name: 1, time: 1, duration: 1, aiStatus: 1, summary: 1, transcript: 1, aiError: 1 } })
     if (!entry) return res.status(404).json({ error: 'Recording not found' })
 
     res.json(entry)
@@ -106,10 +107,10 @@ export async function resendMail(req, res) {
     const dbCollection = global.dbCollection
     if (!dbCollection) return res.status(500).send('Database not initialized')
 
-    const entry = await dbCollection.findOne({ id: recId })
+    const entry = await dbCollection.findOne({ id: recId,...liveFilter })
     if (!entry) return res.status(404).send('Recording not found in archive')
 
-    const queued = await dbCollection.updateOne({id:recId,mailStatus:{$ne:'processing'}},{$set:{mailStatus:'pending',mailAttempts:0,mailNext:new Date()}})
+    const queued = await dbCollection.updateOne({id:recId,...liveFilter,videoDeletedAt:{$exists:false},mailStatus:{$ne:'processing'}},{$set:{mailStatus:'pending',mailAttempts:0,mailNext:new Date()}})
     if (!queued.matchedCount) return res.sendStatus(409)
     global.io?.emit('update_mail_status',{id:recId,mailStatus:'pending'})
 
@@ -134,12 +135,13 @@ export async function toggleRecordLock(req, res) {
     const dbCollection = global.dbCollection
     if (!dbCollection) return res.status(500).send('Database not initialized')
 
-    const entry = await dbCollection.findOne({ id: recId })
+    const entry = await dbCollection.findOne({ id: recId,...liveFilter })
     if (!entry) return res.status(404).send('Recording not found')
 
     const newLockStatus = !entry.isLocked
 
-    await dbCollection.updateOne({ id: recId }, { $set: { isLocked: newLockStatus } })
+    const result=await dbCollection.updateOne({ id: recId,...liveFilter }, { $set: { isLocked: newLockStatus } })
+    if(!result.matchedCount)return res.sendStatus(409)
     logger.info(`🔒 [MongoDB Lock Toggle] Recording ${recId} lock status updated to: ${newLockStatus}`)
 
     if (global.io) {

@@ -8,6 +8,8 @@
 
 import { MongoClient } from 'mongodb'
 import logger from './logger.js'
+import {retentionPolicy} from '../services/retentionSettings.js'
+import {visibleFilter,retentionLabel} from './retentionPolicy.js'
 
 const user = process.env.MONGO_USER
 const pass = process.env.MONGO_PASS
@@ -15,7 +17,7 @@ const host = process.env.MONGO_HOST || '127.0.0.1'
 const port = process.env.MONGO_PORT || '27017'
 const dbName = process.env.MONGO_DB_NAME || 'cms_recorder'
 
-const RETENTION_DAYS = 30
+const RETENTION_DAYS = 0
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 // Build MongoDB connection URI with optional authentication source
@@ -109,7 +111,7 @@ export async function saveToArchive(historyEntry) {
     throw new Error('Database not initialized')
   }
   try {
-    const result = await dbCollection.updateOne({id:historyEntry.id}, {$setOnInsert:{...historyEntry,timestamp:historyEntry.timestamp || new Date(),isLocked:true}}, {upsert:true})
+    const result = await dbCollection.updateOne({id:historyEntry.id}, {$setOnInsert:{...historyEntry,timestamp:historyEntry.timestamp || new Date(),isLocked:retentionPolicy().lockNew}}, {upsert:true})
     logger.info('📦 [MongoDB] Recording entry saved to archive')
     return result
   } catch (err) {
@@ -128,10 +130,11 @@ export async function saveToArchive(historyEntry) {
 export async function getLatestHistory(limit = 10) {
   if (!dbCollection) return []
   try {
-    const items = await dbCollection.find({}).sort({ timestamp: -1 }).limit(limit).toArray()
+    const items = await dbCollection.find(visibleFilter).sort({ timestamp: -1 }).limit(limit).toArray()
     return items.map((item) => ({
       ...item,
       daysLeft: calculateDaysLeft(item.timestamp),
+      retentionLabel: retentionLabel(item,retentionPolicy()),
     }))
   } catch (err) {
     logger.error(`❌ [MongoDB Read Error] Failed to read archive: ${err.message}`)
@@ -153,7 +156,7 @@ export async function getPaginatedHistory({ search = '', page = 1, limit = 20 } 
   if (!dbCollection) return { items: [], total: 0, totalPages: 0, currentPage: page }
 
   try {
-    const query = {}
+    const query = {...visibleFilter}
     if (search.trim()) {
       const searchRegex = new RegExp(search.trim().slice(0,100).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'i')
       query.$or = [{ name: searchRegex }, { recipient: searchRegex }]
@@ -168,6 +171,7 @@ export async function getPaginatedHistory({ search = '', page = 1, limit = 20 } 
     const enrichedItems = items.map((item) => ({
       ...item,
       daysLeft: calculateDaysLeft(item.timestamp),
+      retentionLabel: retentionLabel(item,retentionPolicy()),
     }))
 
     return {

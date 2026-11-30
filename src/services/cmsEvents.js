@@ -133,12 +133,9 @@ export async function startCmsEvents(){
   if(!nodes.some(n=>n.base.origin===base.origin))nodes.push({base,online:false,calls:new Map(),rosters:new Map(),blocked:new Map(),rosterMessages:0,invalidRoster:0,error:'Not connected'})
  }
  await samples().createIndex({callKey:1,from:1,to:1})
- await samples().createIndex({created:1},{expireAfterSeconds:30*86400})
- await calls().createIndex({updated:1},{expireAfterSeconds:30*86400})
  await calls().createIndex({callKey:1})
  await db().collection('cms_cdr_legs').createIndex({callId:1,at:1})
  await db().collection('cms_cdr_legs').createIndex({legId:1,at:1})
- await db().collection('cms_cdr_legs').createIndex({created:1},{expireAfterSeconds:30*86400})
  started=true
  const tick=()=>void enqueue(async()=>{
   const now=Date.now()

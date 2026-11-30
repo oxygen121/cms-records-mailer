@@ -45,6 +45,7 @@ async function finish(row){
  if(full){
   const keep={_id:row._id,id:row.id,coSpaceId:row.coSpaceId,fileName:row.fileName,deletedAt:new Date(),videoDeletedAt:row.videoDeletedAt||new Date(),aiDeletedAt:row.aiDeletedAt||new Date(),isLocked:true}
   await audit(row.id,'completed',j.actor,{kind:j.kind,jobId:j.id})
+  await db().collection('recording_events').updateOne({_id:row.id},{$set:{status:'done'},$unset:{rawPath:'',callId:'',reason:'',error:'',started:'',ended:''}})
   await history().replaceOne(filter,keep)
  }else{
   const set={},unset={retentionJob:''}

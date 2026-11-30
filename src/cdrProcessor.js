@@ -30,6 +30,7 @@ export async function handleCdrRecord(record,io) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,128}$/.test(id)) return
   if (!['recordingStart','recordingEnd'].includes(record.type)) return
   await dbReady
+  if(await getHistoryCollection().findOne({id,deletedAt:{$exists:true}},{projection:{_id:1}}))return
   const received = new Date()
   const parsed = typeof record.time==='string' && /(?:Z|[+-]\d\d:\d\d)$/.test(record.time) ? new Date(record.time) : null
   const now = parsed && Number.isFinite(parsed.getTime()) ? parsed : received

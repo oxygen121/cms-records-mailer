@@ -167,3 +167,17 @@ export function startMediaMaintenance(){
  const tick=()=>{if(active)return;void lock(async()=>{if(active)return;await init();await makeRoom(0)}).catch(e=>console.warn('Media cache maintenance: '+safeCode(e)))}
  tick();setInterval(tick,60000).unref()
 }
+
+export async function purgeRecordingCache(file,stat){
+ const key=keyFor(file,stat),legacy=createHash('sha256').update(file+':'+stat.size+':'+stat.mtimeMs).digest('hex')
+ return lock(async()=>{
+  if(active===key||leases.has(targetFor(key)))return false
+  pending.delete(key)
+  await init()
+  for(const k of [key,legacy]){
+   const p=targetFor(k)
+   try{const s=await fs.lstat(p);if(s.isFile())await remove({p,size:s.size})}catch(e){if(e.code!=='ENOENT')throw e}
+  }
+  decisions.delete(key);return true
+ })
+}
