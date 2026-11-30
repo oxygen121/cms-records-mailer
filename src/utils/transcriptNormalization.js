@@ -50,6 +50,7 @@ export function normalizeTranscriptSegments(segments,{maxSeconds=30,maxChars=420
   if(merge){
    current.text=spacing(current.text+(join?'':' ')+part)
    current.end=Math.max(current.end,s.end)
+   if(s.speaker?.inferred&&current.speaker)current.speaker={...current.speaker,inferred:true}
   }else{
    current={start:s.start,end:s.end,text:part,speaker:s.speaker||null}
    result.push(current)
@@ -59,5 +60,5 @@ export function normalizeTranscriptSegments(segments,{maxSeconds=30,maxChars=420
  return result
 }
 export function renderReadableTranscript(segments){
- return segments.map(s=>'['+formatTimecode(s.start)+'] '+(s.speaker?(s.speaker.label||s.speaker.name)+' (CMS, приблизительно): ':'')+s.text).join('\n\n')
+ return segments.map(s=>'['+formatTimecode(s.start)+'] '+(s.speaker?(s.speaker.label||s.speaker.name)+(s.speaker.inferred?' (CMS, по непрерывности): ':' (CMS, приблизительно): '):'')+s.text).join('\n\n')
 }

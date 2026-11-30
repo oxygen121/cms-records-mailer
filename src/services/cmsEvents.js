@@ -76,7 +76,7 @@ async function message(n,ws,raw,at){
    const r=n.rosters.get(s.index)
    if(!r)continue
    if(s.state==='active'){if(!r.active){r.active=true;r.people.clear();r.previous=null}}
-   else if(s.state==='deactivated'){n.blocked.set(r.call,Date.now()+15000);n.rosters.delete(s.index);n.dirty=true}
+   else if(s.state==='deactivated'){await checkpoint(n,r,at);n.blocked.set(r.call,Date.now()+15000);n.rosters.delete(s.index);n.dirty=true}
    else {r.active=false;r.previous=null;r.people.clear()}
   }
  }else if(m.subscriptionIndex===1&&m.type==='callListUpdate'){
@@ -148,7 +148,7 @@ export async function startCmsEvents(){
   reconcile()
   for(const n of nodes)if(n.online&&!n.pending)request(n,true)
  })
- tick();setInterval(tick,10000)
+ tick();setInterval(tick,5000)
 }
 export async function collectRecordingTimeline(job){
  if(!enabled||!validId(job.callId))return {intervals:[],participants:[],observedSeconds:0}

@@ -67,7 +67,7 @@ export async function reattributeSpeakers(req,res){
  const event=await mongoClient.db().collection('recording_events').findOne({_id:id,callId:row.callId})
  if(event){
   const fresh=await collectRecordingTimeline(event).catch(()=>null)
-  if(fresh&&fresh.observedSeconds>0&&fresh.observedSeconds>=observedSeconds){intervals=fresh.intervals;participants=fresh.participants;observedSeconds=fresh.observedSeconds}
+  if(fresh&&fresh.observedSeconds>0&&fresh.observedSeconds>=observedSeconds-0.01){intervals=fresh.intervals;participants=fresh.participants;observedSeconds=fresh.observedSeconds}
  }
  const result=attributeTranscript(row.rawTranscriptSegments,intervals,participants)
  const changed=result.transcript!==row.transcript

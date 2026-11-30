@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {identifySpeaker} from './speakerTimeline.js'
+import {identifySpeaker,bridgeSpeakerGaps} from './speakerTimeline.js'
 import {normalizeTranscriptSegments,renderReadableTranscript} from './transcriptNormalization.js'
 // Distinguish same-name connections without inventing personal identities.
 export function participantLabels(participants=[],intervals=[]){
@@ -17,18 +17,20 @@ export function participantLabels(participants=[],intervals=[]){
 }
 export function attributeTranscript(raw,intervals,participants=[]){
  const labels=participantLabels(participants,intervals)
+ const evidence=bridgeSpeakerGaps(intervals)
  const atoms=[]
  for(const s of raw||[]){
   if(!s.text?.trim())continue
   const units=intervals.length&&Array.isArray(s.timedUnits)&&s.timedUnits.length?s.timedUnits:[s]
   for(let i=0;i<units.length;i++){
    const u=units[i]
-   const speaker=identifySpeaker({...u,timingExact:s.timingExact},intervals)
+   const speaker=identifySpeaker({...u,timingExact:s.timingExact},evidence)
    atoms.push({...u,joinPrevious:i===0&&Boolean(s.joinPrevious),timingExact:s.timingExact,speaker:speaker?{...speaker,label:labels.get(speaker.participantId)||speaker.name}:null})
   }
  }
  const segments=normalizeTranscriptSegments(atoms,{maxSeconds:30,maxChars:420,maxGap:1.5})
  const assigned=atoms.filter(s=>s.speaker).length
+ const inferred=atoms.filter(s=>s.speaker?.inferred).length
  const timed=atoms.filter(s=>Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.end>s.start&&s.timingExact!==false).length
- return {segments,transcript:renderReadableTranscript(segments),speakerAttribution:{version:1,totalUnits:atoms.length,timedUnits:timed,assignedUnits:assigned,percent:atoms.length?Math.round(100*assigned/atoms.length):0,hasTokenTiming:raw.some(s=>s.timedUnits?.length>1),legacyTiming:raw.some(s=>s.timingExact===undefined),intervalCount:intervals.length}}
+ return {segments,transcript:renderReadableTranscript(segments),speakerAttribution:{version:2,totalUnits:atoms.length,timedUnits:timed,assignedUnits:assigned,inferredUnits:inferred,directUnits:assigned-inferred,percent:atoms.length?Math.round(100*assigned/atoms.length):0,hasTokenTiming:raw.some(s=>s.timedUnits?.length>1),legacyTiming:raw.some(s=>s.timingExact===undefined),intervalCount:intervals.filter(i=>i.participantId&&!i.blocked).length}}
 }

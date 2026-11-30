@@ -1,3 +1,4 @@
+import {excludedParticipant,identityKey} from './participantIdentity.js'
 // Cisco CMS Events Guide 3.12, sections 2–6.
 export const validId=v=>typeof v==='string'&&/^[A-Za-z0-9-]{1,128}$/.test(v)
 const clean=v=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,250):''
@@ -42,13 +43,17 @@ export function rosterSnapshot(roster,count){
  // Incomplete initial snapshots and unknown activeSpeaker flags cannot establish a speaker.
  const complete=Number.isInteger(count)&&count===list.length&&list.every(p=>p.state&&typeof p.activeSpeaker==='boolean')
  const participants=list.filter(p=>p.state==='connected').map(p=>({participantId:p.participantId,name:p.name||p.uri||'Неизвестный участник',...(p.uri?{uri:p.uri}:{})}))
- const active=list.filter(p=>p.activeSpeaker===true)
- const p=complete&&active.length===1&&active[0].state==='connected'&&active[0].audioMuted!==true&&active[0].name?active[0]:null
- return {complete,participants,speaker:p?{participantId:p.participantId,name:p.name,...(p.uri?{uri:p.uri}:{})}:null}
+ const active=list.filter(p=>p.activeSpeaker===true&&!excludedParticipant(p))
+ const identities=new Set(active.map(identityKey))
+ const p=complete&&identities.size===1&&active.every(x=>x.state==='connected')?active.find(x=>x.name||x.uri):null
+ // activeSpeaker is the CMS observation. audioMuted describes a mute direction, not speech activity.
+ const speaker=p?{participantId:p.participantId,name:p.name||p.uri,...(p.uri?{uri:p.uri}:{})}:null
+ const speakerState=!complete?'unresolved':identities.size>1?'conflict':speaker?'single':active.length?'unresolved':'none'
+ return {complete,participants,speaker,speakerState}
 }
 export function closedSample(previous,until,maxGap=20000){
  if(!previous||!previous.complete||!Number.isFinite(until)||until<=previous.at||until-previous.at>maxGap)return null
- return {from:new Date(previous.at),to:new Date(until),participants:previous.participants,speaker:previous.speaker}
+ return {from:new Date(previous.at),to:new Date(until),participants:previous.participants,speaker:previous.speaker,speakerState:previous.speakerState}
 }
 export function chooseRosters(nodes,existing,activeIds,now){
  const candidates=new Map()

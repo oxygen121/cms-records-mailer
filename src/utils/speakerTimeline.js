@@ -15,21 +15,38 @@ export function identifySpeaker(segment,intervals){
  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||segment.timingExact===false)return null
  const groups=new Map()
  for(const i of intervals||[]){
-  if(!i.participantId||!i.name||excludedParticipant(i)||!Number.isFinite(i.start)||!Number.isFinite(i.end))continue
+  if(!Number.isFinite(i.start)||!Number.isFinite(i.end))continue
   const a=Math.max(start,i.start),b=Math.min(end,i.end)
   if(b<=a)continue
-  const g=groups.get(i.participantId)||{name:i.name,ranges:[]}
-  g.ranges.push([a,b]);groups.set(i.participantId,g)
+  if(i.blocked)return null
+  if(!i.participantId||!i.name||excludedParticipant(i))continue
+  const g=groups.get(i.participantId)||{name:i.name,ranges:[],direct:[]}
+  g.ranges.push([a,b]);if(!i.inferred)g.direct.push([a,b]);groups.set(i.participantId,g)
  }
  if(groups.size!==1)return null
  const [participantId,g]=groups.entries().next().value
- let covered=0,last=-Infinity
- for(const [a,b] of g.ranges.sort((a,b)=>a[0]-b[0])){
-  covered+=Math.max(0,b-Math.max(a,last));last=Math.max(last,b)
- }
+ const coverage=ranges=>{let covered=0,last=-Infinity;for(const [a,b] of ranges.sort((a,b)=>a[0]-b[0])){covered+=Math.max(0,b-Math.max(a,last));last=Math.max(last,b)}return covered}
  const required=end-start>8?0.9:0.6
- if(covered/(end-start)<required||covered<Math.min(0.35,end-start))return null
- return {participantId,name:g.name}
+ const enough=n=>n/(end-start)>=required-1e-9&&n>=Math.min(0.15,(end-start)*required)-1e-9
+ if(!enough(coverage(g.ranges)))return null
+ return {participantId,name:g.name,...(!enough(coverage(g.direct))?{inferred:true}:{})}
+}
+// Bridge only short internal gaps between two observations of the same identity.
+export function bridgeSpeakerGaps(intervals,maxGap=2){
+ const sorted=(intervals||[]).filter(i=>Number.isFinite(i.start)&&Number.isFinite(i.end)&&i.end>i.start).sort((a,b)=>a.start-b.start||a.end-b.end)
+ const out=[]
+ let prev=null
+ for(const i of sorted){
+  if(prev&&prev.participantId&&i.participantId===prev.participantId&&!prev.blocked&&!i.blocked&&i.start>prev.end&&i.start-prev.end<=maxGap&&!excludedParticipant(i)&&!excludedParticipant(prev)){
+   const a=prev.end,b=i.start
+   // Check all overlapping evidence, not just immediate neighbours.
+   if(!sorted.some(x=>x.start<b&&x.end>a&&(x.blocked||x.participantId&&x.participantId!==i.participantId)))out.push({start:a,end:b,participantId:i.participantId,name:i.name,inferred:true})
+  }
+  out.push(i)
+  // Never bridge backwards through overlapping or competing intervals.
+  if(!prev||i.end>=prev.end)prev=i
+ }
+ return out.sort((a,b)=>a.start-b.start||a.end-b.end)
 }
 export function formatTimecode(seconds){
  const t=Math.max(0,Math.floor(seconds))
@@ -40,40 +57,53 @@ export function renderTranscript(segments){
 }
 
 export function normalizeSamples(rows,recordingStart,recordingEnd,offset=0){
- const intervals=[],participants=new Map()
+ const intervals=[],participants=new Map(),edges=[]
  let observedSeconds=0
- const sorted=rows.map(row=>({row,start:new Date(row.from).getTime(),end:new Date(row.to).getTime()})).filter(x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.end>x.start).sort((a,b)=>a.start-b.start)
- const safe=[]
- for(let i=0;i<sorted.length;){
-  let j=i+1,end=sorted[i].end
-  while(j<sorted.length&&sorted[j].start<end){end=Math.max(end,sorted[j].end);j++}
-  if(j===i+1)safe.push(sorted[i].row)
-  i=j
- }
- for(const row of safe){
+ for(const row of rows){
   const start=Math.max(0,(new Date(row.from).getTime()+offset-recordingStart)/1000)
   const end=Math.min((recordingEnd-recordingStart)/1000,(new Date(row.to).getTime()+offset-recordingStart)/1000)
   if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)continue
-  observedSeconds+=end-start
-  const seen=new Set()
-  const speakerRow=(row.participants||[]).find(p=>p.participantId===row.speaker?.participantId)
-  const speaker=speakerRow&&!excludedParticipant(speakerRow)&&!excludedParticipant(row.speaker)?{...row.speaker,...(speakerRow.uri?{uri:speakerRow.uri}:{})}:null
-  for(const p of row.participants||[]){
-   if(!p.participantId||excludedParticipant(p))continue
-   const key=identityKey(p)
-   const item=participants.get(key)||{participantId:key,name:p.name,presentSeconds:0,activeSeconds:0,connectionIds:[]}
-   if(p.uri)item.uri=p.uri
-   if(!item.connectionIds.includes(p.participantId))item.connectionIds.push(p.participantId)
-   item.name=p.name||item.name
-   if(!seen.has(key)){item.presentSeconds+=end-start;if(speaker&&identityKey(speaker)===key)item.activeSeconds+=end-start;seen.add(key)}
-   participants.set(key,item)
-  }
-  const p=speaker?{participantId:identityKey(speaker),name:speaker.name}:null
-  const prev=intervals.at(-1)
-  if(prev&&prev.end===start&&prev.participantId===(p?.participantId||null)&&prev.name===(p?.name||null))prev.end=end
-  else intervals.push({start,end,participantId:p?.participantId||null,name:p?.name||null})
+  const people=(row.participants||[]).filter(p=>p.participantId&&!excludedParticipant(p))
+  const speakerRow=people.find(p=>p.participantId===row.speaker?.participantId)
+  const speaker=speakerRow&&!excludedParticipant(row.speaker)?{...row.speaker,...(speakerRow.uri?{uri:speakerRow.uri}:{})}:null
+  const sample={people,speaker,key:speaker?identityKey(speaker):null,blocked:['conflict','unresolved'].includes(row.speakerState)}
+  edges.push({at:start,add:true,sample},{at:end,add:false,sample})
  }
- // Keep observed boundaries. Partial coverage is evaluated against each ASR unit;
- // never extrapolate an interval or fill gaps with a guessed speaker.
- return {intervals:intervals.filter(i=>i.name&&i.end>i.start),participants:[...participants.values()],observedSeconds}
+ edges.sort((a,b)=>a.at-b.at)
+ const active=new Set()
+ let previous=null
+ const push=(start,end,p)=>{
+  const last=intervals.at(-1)
+  if(last&&last.end===start&&last.participantId===p.participantId&&last.name===p.name&&Boolean(last.blocked)===Boolean(p.blocked))last.end=end
+  else intervals.push({start,end,...p})
+ }
+ function consume(start,end){
+  if(!active.size||end<=start)return
+  if(active.size>8){push(start,end,{participantId:null,name:null,blocked:true});return}
+  observedSeconds+=end-start
+  const samples=[...active],keys=new Set(samples.map(s=>s.key))
+  const blocked=samples.some(s=>s.blocked)||keys.size>1
+  const speaker=!blocked&&keys.size===1&&samples[0].key?samples[0].speaker:null
+  const key=speaker?identityKey(speaker):null
+  const people=new Map()
+  for(const s of samples)for(const p of s.people){
+   const id=identityKey(p);if(!people.has(id))people.set(id,[])
+   people.get(id).push(p)
+  }
+  for(const [id,list] of people){
+   const item=participants.get(id)||{participantId:id,name:list[0].name,presentSeconds:0,activeSeconds:0,connectionIds:[]}
+   for(const p of list){if(p.uri)item.uri=p.uri;if(p.name)item.name=p.name;if(!item.connectionIds.includes(p.participantId))item.connectionIds.push(p.participantId)}
+   item.presentSeconds+=end-start;if(id===key)item.activeSeconds+=end-start
+   participants.set(id,item)
+  }
+  if(blocked)push(start,end,{participantId:null,name:null,blocked:true})
+  else if(speaker)push(start,end,{participantId:key,name:speaker.name})
+ }
+ for(let i=0;i<edges.length;){
+  const at=edges[i].at
+  if(previous!==null)consume(previous,at)
+  while(i<edges.length&&edges[i].at===at){const e=edges[i++];if(e.add)active.add(e.sample);else active.delete(e.sample)}
+  previous=at
+ }
+ return {intervals,participants:[...participants.values()],observedSeconds}
 }

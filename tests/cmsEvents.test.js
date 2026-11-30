@@ -44,7 +44,8 @@ test('CDR leg times and names are independent of speaker attribution',()=>{
  assert.equal(summarizeLegs(rows,new Set(['call1']),start,start+20000)[0].confirmedSeconds,8)
  assert.equal(normalizeLeg({type:'callLegStart',time:'invalid',callLeg:{id:'a'}}),null)
 })
-test('overlapping sources are discarded conservatively',()=>{
+test('overlapping agreeing sources are merged without double counting',()=>{
  const p={participantId:'a',name:'A'},row=(a,b)=>({from:new Date(a),to:new Date(b),participants:[p],speaker:p})
- assert.equal(normalizeSamples([row(0,10000),row(1000,2000),row(9000,12000)],0,15000).intervals.length,0)
+ const t=normalizeSamples([row(0,10000),row(1000,2000),row(9000,12000)],0,15000)
+ assert.equal(t.intervals.length,1);assert.equal(t.intervals[0].end,12);assert.equal(t.observedSeconds,12);assert.equal(t.participants[0].activeSeconds,12)
 })
