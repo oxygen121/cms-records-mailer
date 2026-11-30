@@ -13,6 +13,7 @@ import {getAiSettings} from './aiSettingsStore.js'
 import {editTranscript} from './transcriptEditor.js'
 import {AiControlError,isControlledState} from '../utils/aiQueueControl.js'
 import {excludedParticipant} from '../utils/participantIdentity.js'
+import {recordingTranscript} from '../utils/recordingTranscript.js'
 import {attributeTranscript} from '../utils/speakerAttribution.js'
 
 const retryAt = attempts => new Date(Date.now()+Math.min(3600000,30000*2**attempts))
@@ -88,7 +89,7 @@ export async function startDurableWorkers(io) {
   },'done',io)
   const aiMail=worker('aiMailStatus','aiMailAttempts','aiMailNext',{aiStatus:'done',aiDeletedAt:{$exists:false},speakerSummaryStale:{$ne:true}},async row=>{
     if(process.env.AI_EMAIL_ENABLED==='false'||!row.recipient)return {aiMailStatus:'skipped'}
-    await sendAiSummaryEmail(row.recipient,row.name,row.duration,row.summary,row.transcript)
+    await sendAiSummaryEmail(row.recipient,row.name,row.duration,row.summary,recordingTranscript(row))
   },'success',io)
   const tick=()=>{void mail();if(process.env.AI_ENABLED==='true')void ai();void aiMail()}
   setInterval(tick,5000);tick()

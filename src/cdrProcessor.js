@@ -4,24 +4,44 @@ import fs from 'node:fs/promises'
 import { mongoClient, dbReady, getHistoryCollection, saveToArchive, getLatestHistory } from './utils/db.js'
 import { waitForFileReady } from './utils/fileHelper.js'
 import { parseCdrPath } from './utils/pathParser.js'
-import { resolveRecordingRecipient } from './utils/recipientResolver.js'
+import { resolveRecordingRecipient,captureConference } from './utils/recipientResolver.js'
 import { formatDuration } from './utils/durationHelper.js'
 import logger from './utils/logger.js'
 import {collectRecordingTimeline,collectCdrParticipants} from './services/cmsEvents.js'
 import {normalizeLeg} from './utils/cdrParticipants.js'
 import {queueOptimization} from './services/faststart.js'
 import {sourceKey} from './utils/retentionPolicy.js'
+import {callMetadata,validCallId,spaceId} from './utils/conferenceMetadata.js'
 
 const host = (process.env.RECORDER_STORAGE_SERVER || 'localhost').replace(/^https:\/\//,'').replace(/\/$/,'')
 const storage = process.env.RECORDER_STORAGE_PATH || '/mnt/records/spaces/'
 const maxAttempts = 10
 export const recordingsCache = new Map()
 const events = () => mongoClient.db().collection('recording_events')
-let busy = false
+let busy = false,metadataBusy=false
+const calls=()=>mongoClient.db().collection('cms_call_map')
+async function earlyMetadata(io){
+ if(metadataBusy)return
+ metadataBusy=true
+ try{
+  const row=await events().findOne({status:{$in:['active','pending','processing']},rawPath:{$exists:true},metadataAttempted:{$ne:true}},{sort:{created:1}})
+  if(!row)return
+  const cdr=validCallId(row.callId)?await calls().findOne({_id:row.callId}):null
+  const pathId=parseCdrPath(row.rawPath).coSpaceId
+  const id=cdr?.callType==='adHoc'?null:spaceId(cdr?.coSpaceId)||spaceId(pathId)
+  const snapshot=await captureConference(id)
+  await events().updateOne({_id:row._id,status:{$in:['active','pending','processing']}},{$set:{metadataAttempted:true,metadataSnapshot:snapshot}})
+  const active=recordingsCache.get(row._id)
+  if(active){active.name=cdr?.callName||snapshot.name||active.name;active.owner=cdr?.ownerName||snapshot.ownerName||active.owner;io?.emit('update_active',Array.from(recordingsCache.entries()))}
+ }catch(e){logger.warn('CMS metadata snapshot: '+e.name)}finally{metadataBusy=false}
+}
 export async function handleCdrRecord(record,io) {
-  if(process.env.CMS_EVENTS_ENABLED==='true' && record.type==='callStart' && typeof record.call?.id==='string' && typeof record.call?.callCorrelator==='string'){
+  if(record.type==='callStart'&&validCallId(record.call?.id)){
     await dbReady
-    await mongoClient.db().collection('cms_call_map').updateOne({_id:record.call.id},{$set:{callKey:record.call.callCorrelator,updated:new Date()}},{upsert:true})
+    const metadata=callMetadata(record.call)
+    await calls().updateOne({_id:record.call.id},{$set:{...metadata,...(validCallId(record.call.callCorrelator)?{callKey:record.call.callCorrelator}:{}),updated:new Date()}},{upsert:true})
+    for(const [id,active] of recordingsCache)if(active.callId===record.call.id){if(metadata.callName)active.name=metadata.callName;if(metadata.ownerName)active.owner=metadata.ownerName}
+    io?.emit('update_active',Array.from(recordingsCache.entries()))
   }
   if(process.env.CMS_EVENTS_ENABLED==='true'){
     const leg=normalizeLeg(record)
@@ -45,9 +65,11 @@ export async function handleCdrRecord(record,io) {
   await events().updateOne({_id:id,status:'active',rawPath:{$exists:true},ended:{$exists:true}},{$set:{status:'pending',nextAttempt:new Date(Date.now()+(process.env.CMS_EVENTS_ENABLED==='true'?20000:0))}})
   const current = await events().findOne({_id:id})
   if (current.status==='active' && current.rawPath && !current.ended) {
-    recordingsCache.set(id,{path:current.rawPath,name:'Recording',owner:'Pending',startTime:current.started?.getTime() || now.getTime()})
+    const cdr=validCallId(current.callId)?await calls().findOne({_id:current.callId}):null
+    recordingsCache.set(id,{callId:current.callId,path:current.rawPath,name:cdr?.callName||current.metadataSnapshot?.name||'Запись конференции',owner:cdr?.ownerName||current.metadataSnapshot?.ownerName||'Не определён',startTime:current.started?.getTime() || now.getTime()})
   } else recordingsCache.delete(id)
   io?.emit('update_active',Array.from(recordingsCache.entries()))
+  if(record.type==='recordingStart')void earlyMetadata(io)
 }
 export async function resolveMedia(coSpaceId,fileName) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(coSpaceId || '') || typeof fileName!=='string' || path.basename(fileName)!==fileName || !/\.mp4$/i.test(fileName)) throw new Error('Invalid media path')
@@ -63,11 +85,14 @@ async function finalize(job) {
   const file=await resolveMedia(coSpaceId,fileName)
   const size=await waitForFileReady(file)
   if (!size) throw new Error('Recording is not ready')
-  const {confName,recipient,userName,ownerMissing}=await resolveRecordingRecipient(coSpaceId)
+  const cdr=validCallId(job.callId)?await calls().findOne({_id:job.callId}):null
+  const latest=await events().findOne({_id:job._id},{projection:{metadataSnapshot:1}})
+  const apiSpaceId=cdr?.callType==='adHoc'?null:spaceId(cdr?.coSpaceId)||coSpaceId
+  const {confName,recipient,userName,ownerMissing,metadata}=await resolveRecordingRecipient(apiSpaceId,{cdr:cdr||{},snapshot:latest?.metadataSnapshot})
   const timeline=await collectRecordingTimeline(job).catch(e=>{logger.warn('Speaker timeline unavailable: '+(e.code||e.name));return {intervals:[],participants:[],observedSeconds:0}})
   const duration=formatDuration(Math.max(0,Math.floor((job.ended-job.started)/1000)))
   const cdrParticipants=await collectCdrParticipants(job).catch(e=>{logger.warn('CDR participants unavailable: '+(e.code||e.name));return []})
-  await saveToArchive({id:job._id,name:confName,recipient:Array.isArray(recipient)?recipient.join(', '):recipient,userName,ownerMissing,accessEmails:ownerMissing?[]:(Array.isArray(recipient)?recipient:[recipient]).filter(v=>typeof v==='string'&&v.includes('@')).map(v=>v.trim().toLowerCase()),coSpaceId,fileName,callId:job.callId||null,recordingStarted:job.started,recordingClock:job.recordingClock,speakerIntervals:timeline.intervals,participants:timeline.participants,cdrParticipants,speakerObservedSeconds:timeline.observedSeconds,path:'https://'+host+'/recordings/'+job._id,time:job.ended.toLocaleString('ru-RU'),timestamp:job.ended,duration,reason:job.reason,fileSize:(size/1048576).toFixed(1)+' MB',mailStatus:'pending',mailAttempts:0,aiStatus:process.env.AI_ENABLED==='true'?'pending':'skipped',aiAttempts:0,summary:null,transcript:null})
+  await saveToArchive({id:job._id,name:confName,conferenceMetadata:metadata,apiCoSpaceId:apiSpaceId,recipient:Array.isArray(recipient)?recipient.join(', '):recipient,userName,ownerMissing,accessEmails:ownerMissing?[]:(Array.isArray(recipient)?recipient:[recipient]).filter(v=>typeof v==='string'&&v.includes('@')).map(v=>v.trim().toLowerCase()),coSpaceId,fileName,callId:job.callId||null,recordingStarted:job.started,recordingClock:job.recordingClock,speakerIntervals:timeline.intervals,participants:timeline.participants,cdrParticipants,speakerObservedSeconds:timeline.observedSeconds,path:'https://'+host+'/recordings/'+job._id,time:job.ended.toLocaleString('ru-RU'),timestamp:job.ended,duration,reason:job.reason,fileSize:(size/1048576).toFixed(1)+' MB',mailStatus:'pending',mailAttempts:0,aiStatus:process.env.AI_ENABLED==='true'?'pending':'skipped',aiAttempts:0,summary:null,transcript:null})
   await queueOptimization(file)
 }
 async function tick(io) {
@@ -89,7 +114,9 @@ async function tick(io) {
 export async function startCdrWorker(io) {
   await dbReady
   await events().updateMany({status:'processing'},{$set:{status:'pending',nextAttempt:new Date()}})
-  for await(const row of events().find({status:'active',rawPath:{$exists:true},ended:{$exists:false}})) recordingsCache.set(row._id,{path:row.rawPath,name:'Recording',owner:'Pending',startTime:row.started?.getTime()})
+  for await(const row of events().find({status:'active',rawPath:{$exists:true},ended:{$exists:false}})) recordingsCache.set(row._id,{callId:row.callId,path:row.rawPath,name:row.metadataSnapshot?.name||'Запись конференции',owner:row.metadataSnapshot?.ownerName||'Не определён',startTime:row.started?.getTime()})
+  setInterval(()=>void earlyMetadata(io),5000)
+  void earlyMetadata(io)
   setInterval(()=>void tick(io),5000)
   void tick(io)
 }

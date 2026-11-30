@@ -37,7 +37,7 @@ import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJo
 import { changeGuest, guestMedia } from './src/controllers/guestController.js'
 import webRoutes from './src/routes/webRoutes.js'
 import { beginOidc, finishOidc, oidcEnabled } from './src/services/oidc.js'
-import { serveRecording, myRecordings, recordingPage, exportRecording, updateAccess } from './src/controllers/recordingController.js'
+import { serveRecording, myRecordings, recordingPage, exportRecording, updateAccess, updateMetadata } from './src/controllers/recordingController.js'
 
 // Initialize separate Express instances for the Web UI and incoming CDR webhooks
 const app = express()
@@ -120,6 +120,7 @@ app.get('/recordings/:id', recordingPage)
 app.get('/recordings/:id/media', serveRecording)
 app.get('/recordings/:id/export/:kind', exportRecording)
 app.post('/recordings/:id/access', updateAccess)
+app.post('/recordings/:id/metadata', updateMetadata)
 app.post('/recordings/:id/guest', changeGuest)
 app.get('/guest/:token', guestMedia)
 app.get('/operations/queues', queuesPage)

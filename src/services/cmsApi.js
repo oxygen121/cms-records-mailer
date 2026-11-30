@@ -1,112 +1,51 @@
 /**
- * @file src/services/cmsApi.js
  * @copyright 2026 Sergey Sergeev
  * @license Apache-2.0
- *
- * SPDX-License-Identifier: Apache-2.0
  */
-
-import { XMLParser } from 'fast-xml-parser'
-import path from 'path'
-import { fileURLToPath } from 'url'
+import {XMLParser} from 'fast-xml-parser'
+import {configuredOrigins} from '../utils/cmsTopology.js'
+import {cleanMetadata,spaceId,exactUserEmail} from '../utils/conferenceMetadata.js'
 import logger from '../utils/logger.js'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '' })
-
-const AUTH_HEADER = `Basic ${Buffer.from(`${process.env.CMS_ADMIN}:${process.env.CMS_ADMIN_PASS}`).toString('base64')}`
-const API_PORT = Number(process.env.CMS_API_PORT) || 445
-
-// Target Cisco Meeting Server (CMS) REST API base URL
-const BASE_URL = `https://${process.env.CMS_SEED_URL.replace(/^https:\/\//, '').replace(/\/$/, '')}:${API_PORT}/api/v1`
-
-/**
- * Executes an authenticated GET request against the Cisco Meeting Server REST API
- * and parses the XML response payload into a JavaScript object.
- *
- * @param {string} endpoint - Relative API path (e.g., `coSpaces/<id>`).
- * @returns {Promise<object>} Parsed XML response structure.
- * @throws {Error} When the HTTP request fails or exceeds the 5-second timeout.
- */
-async function apiRequest(endpoint) {
-  const response = await fetch(`${BASE_URL}/${endpoint}`, {
-    headers: { Authorization: AUTH_HEADER },
-    signal: AbortSignal.timeout(5000),
-  })
-  if (!response.ok) throw new Error(`Status ${response.status}`)
-  const xmlText = await response.text()
-  return parser.parse(xmlText)
+const parser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'',parseTagValue:false})
+const auth='Basic '+Buffer.from(process.env.CMS_ADMIN+':'+process.env.CMS_ADMIN_PASS).toString('base64')
+const origins=configuredOrigins(process.env)
+async function request(origin,endpoint){
+ const r=await fetch(origin+'/api/v1/'+endpoint,{headers:{Authorization:auth},redirect:'error',signal:AbortSignal.timeout(5000)})
+ const text=await r.text()
+ if(!r.ok){const e=new Error('HTTP '+r.status);e.missing=r.status===400&&/<coSpaceDoesNotExist(?:\s|\/|>)/i.test(text);throw e}
+ return parser.parse(text)
 }
-
-/**
- * Retrieves the display name and owner JID of a Cisco Meeting Server coSpace.
- *
- * @param {string} coSpaceId - Unique coSpace identifier.
- * @returns {Promise<{name: string, owner: string|null}>} Conference title and owner JID.
- */
-export async function getConferenceDetails(coSpaceId) {
-  try {
-    const data = await apiRequest(`coSpaces/${coSpaceId}`)
-    return {
-      name: data.coSpace?.name || 'Unknown Conference',
-      owner: data.coSpace?.ownerJid || null,
-    }
-  } catch (e) {
-    logger.error(`[API Space Error] Failed to fetch coSpace ${coSpaceId}: ${e.message}`)
-    return { name: 'Unknown Conference', owner: null }
-  }
+export async function getConferenceDetails(id){
+ if(!spaceId(id))return {name:null,owner:null,available:false}
+ let missing=0
+ for(const origin of origins){
+  try{
+   const {coSpace}=await request(origin,'coSpaces/'+encodeURIComponent(id))
+   if(coSpace)return {name:cleanMetadata(coSpace.name)||null,owner:cleanMetadata(coSpace.ownerJid)||null,ownerName:cleanMetadata(coSpace.meetingScheduler)||null,available:true}
+  }catch(e){if(e.missing)missing++}
+ }
+ if(missing&&missing===origins.length)logger.info('CMS coSpace отсутствует; используются сохранённые метаданные')
+ else logger.warn('CMS coSpace API недоступен; используются сохранённые метаданные')
+ return {name:null,owner:null,available:false}
 }
-
-/**
- * Resolves full user profile metadata via a two-step lookup in the CMS API:
- * 1. Searches users by JID/email filter to obtain the internal CMS user GUID.
- * 2. Fetches the detailed user object by GUID to retrieve exact email and display name.
- *
- * @param {string} userId - User JID or email address to search for.
- * @returns {Promise<{email: string, userJid: string|null, displayName: string|null}|null>} User profile or null if not found.
- */
-export async function getUserDetails(userId) {
-  try {
-    if (!userId) return null
-
-    const searchString = String(userId).toLowerCase().trim()
-
-    // Step 1: Query users by filter to locate the matching user GUID
-    const searchResult = await apiRequest(`users?filter=${encodeURIComponent(searchString)}`)
-
-    if (!searchResult.users || searchResult.users.total === '0' || !searchResult.users.user) {
-      logger.warn(`⚠️ [CMS API] User ${searchString} not found in CMS.`)
-      return null
-    }
-
-    // fast-xml-parser returns a single object for one match or an array for multiple matches
-    const foundUser = Array.isArray(searchResult.users.user) ? searchResult.users.user.at(0) : searchResult.users.user
-
-    // Extract the `id` attribute (GUID) from `<user id="...">`
-    const cmsGuid = foundUser.id
-
-    if (!cmsGuid) {
-      logger.warn(`⚠️ [CMS API] Failed to extract GUID for user ${searchString}`)
-      return null
-    }
-
-    // Step 2: Fetch full user profile details using the resolved GUID
-    const detailedData = await apiRequest(`users/${cmsGuid}`)
-
-    if (!detailedData || !detailedData.user) {
-      logger.warn(`⚠️ [CMS API] Failed to fetch detailed profile for GUID ${cmsGuid}`)
-      return null
-    }
-
-    const user = detailedData.user
-
-    return {
-      email: user.email || user.userJid || searchString,
-      userJid: user.userJid || null,
-      displayName: user.name || null,
-    }
-  } catch (e) {
-    logger.error(`[API User Error] Two-step lookup failed for user ${userId}: ${e.message}`)
-    return null
-  }
+export async function getUserDetails(owner){
+ if(!owner)return null
+ for(const origin of origins){
+  try{
+   const {users}=await request(origin,'users?filter='+encodeURIComponent(owner))
+   const list=[users?.user].flat().filter(Boolean)
+   // Do not select the first partial match: this controls recording ACL and mail.
+   if(Number(users?.total)>list.length||list.length>20)continue
+   const matches=[]
+   for(const candidate of list){
+    if(!spaceId(candidate.id))continue
+    const {user}=await request(origin,'users/'+encodeURIComponent(candidate.id))
+    const email=exactUserEmail(owner,user)
+    if(email)matches.push({email,userJid:user.userJid||null,displayName:cleanMetadata(user.name)||null})
+   }
+   if(matches.length===1)return matches[0]
+   if(matches.length>1)return null
+  }catch{}
+ }
+ return null
 }

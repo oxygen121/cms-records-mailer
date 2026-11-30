@@ -12,6 +12,7 @@ import { recordingsCache } from '../cdrProcessor.js'
 import * as healthService from '../services/healthCheck.js'
 import {renderCmsTopology} from '../../public/js/cmsTopologyView.js'
 import logger from '../utils/logger.js'
+import {recordingTranscript} from '../utils/recordingTranscript.js'
 import {liveFilter} from '../utils/retentionPolicy.js'
 
 /**
@@ -85,9 +86,11 @@ export async function getRecordAiData(req, res) {
     const dbCollection = global.dbCollection
     if (!dbCollection) return res.status(500).json({ error: 'Database not initialized' })
 
-    const entry = await dbCollection.findOne({ id: req.params.id,...liveFilter }, { projection: { _id: 0, id: 1, name: 1, time: 1, duration: 1, aiStatus: 1, summary: 1, transcript: 1, aiError: 1 } })
+    const entry = await dbCollection.findOne({ id: req.params.id,...liveFilter }, { projection: { _id: 0, id: 1, name: 1, time: 1, duration: 1, aiStatus: 1, summary: 1, transcript: 1, transcriptSegments:1,participants:1,speakerIntervals:1,callId:1,aiError: 1 } })
     if (!entry) return res.status(404).json({ error: 'Recording not found' })
 
+    entry.transcript=recordingTranscript(entry)
+    delete entry.transcriptSegments;delete entry.participants;delete entry.speakerIntervals;delete entry.callId
     res.json(entry)
   } catch (err) {
     logger.error(`❌ [API Record AI Error]: ${err.message}`)

@@ -11,6 +11,9 @@ import {participantLabels} from '../utils/speakerAttribution.js'
 import { makeDocx } from '../utils/docxExport.js'
 import {trackRecording} from '../utils/recordingUse.js'
 import {renderMeetingMarkdown} from '../../public/js/meetingMarkdown.js'
+import {recordingTranscript} from '../utils/recordingTranscript.js'
+import {resolveRecordingRecipient} from '../utils/recipientResolver.js'
+import {cleanMetadata} from '../utils/conferenceMetadata.js'
 import {liveFilter,visibleFilter} from '../utils/retentionPolicy.js'
 export {authorized}
 const signedIn=req=>Boolean(req.session?.user||req.session?.isAdmin)
@@ -65,7 +68,7 @@ export async function exportRecording(req,res){
  const entry=await entryFor(req,res);if(!entry)return
  const kind=req.params.kind
  if(!['transcript.txt','transcript.docx','raw-transcript.txt','edited-transcript.txt','summary.txt','summary.docx'].includes(kind))return res.sendStatus(404)
- const text=kind==='edited-transcript.txt'?entry.editedTranscript:kind==='raw-transcript.txt'?entry.rawTranscript:kind.startsWith('transcript.')?entry.transcript:entry.summary
+ const text=kind==='edited-transcript.txt'?entry.editedTranscript:kind==='raw-transcript.txt'?entry.rawTranscript:kind.startsWith('transcript.')?recordingTranscript(entry):entry.summary
  if(!text)return res.sendStatus(404)
  res.set('Cache-Control','private, no-store')
  if(kind.endsWith('.docx')){res.attachment(kind);res.type('application/vnd.openxmlformats-officedocument.wordprocessingml.document');return res.send(makeDocx(entry.name||'Протокол',text))}
@@ -79,5 +82,36 @@ export async function updateAccess(req,res){
  const op=req.body.action==='grant'?{$addToSet:{accessEmails:email}}:{$pull:{accessEmails:email}}
  await getHistoryCollection().updateOne({id:entry.id,...liveFilter},op)
  await mongoClient.db().collection('access_changes').insertOne({recordingId:entry.id,actor:req.session.user?.email||'local-admin',email,action:req.body.action,timestamp:new Date()})
+ res.redirect(303,'/recordings/'+encodeURIComponent(entry.id))
+}
+
+export async function updateMetadata(req,res){
+ if(!req.session?.isAdmin)return res.sendStatus(403)
+ const entry=await entryFor(req,res);if(!entry)return
+ const action=req.body.action
+ const filter={id:entry.id,...liveFilter,aiStatus:{$nin:['pending','processing','paused']},mailStatus:{$nin:['pending','processing']},aiMailStatus:{$nin:['pending','processing']}}
+ let set={},email=null
+ if(action==='rename'){
+  const name=cleanMetadata(req.body.name)
+  if(!name)return res.sendStatus(400)
+  set={name,'conferenceMetadata.name':name,'conferenceMetadata.source':'manual'}
+ }else if(action==='owner'){
+  email=normalizeEmail(req.body.email)
+  if(!email||req.body.confirm!=='1')return res.sendStatus(400)
+  set={recipient:email,ownerMissing:false,userName:email,'conferenceMetadata.ownerEmail':email,'conferenceMetadata.ownerName':email,'conferenceMetadata.ownerSource':'manual'}
+ }else if(action==='refresh'){
+  const cdr=entry.callId?await mongoClient.db().collection('cms_call_map').findOne({_id:entry.callId}):null
+  const ev=await mongoClient.db().collection('recording_events').findOne({_id:entry.id},{projection:{metadataSnapshot:1}})
+  const result=await resolveRecordingRecipient(entry.apiCoSpaceId===null?null:entry.apiCoSpaceId||entry.coSpaceId,{cdr:cdr||{},snapshot:ev?.metadataSnapshot})
+  // Never overwrite a manual decision or silently replace an existing recipient.
+  if(entry.conferenceMetadata?.source!=='manual'&&result.metadata.source!=='unknown'){set.name=result.confName;set['conferenceMetadata.name']=result.confName;set['conferenceMetadata.source']=result.metadata.source}
+  if(entry.ownerMissing&&result.metadata.ownerEmail&&entry.conferenceMetadata?.ownerSource!=='manual'){
+   email=result.metadata.ownerEmail;Object.assign(set,{recipient:email,ownerMissing:false,userName:result.userName,'conferenceMetadata.ownerEmail':email,'conferenceMetadata.ownerName':result.metadata.ownerName,'conferenceMetadata.ownerSource':'cms-api'})
+  }
+  if(!Object.keys(set).length)return res.redirect(303,'/recordings/'+encodeURIComponent(entry.id))
+ }else return res.sendStatus(400)
+ const update=await getHistoryCollection().updateOne({...filter,name:entry.name,recipient:entry.recipient??null},{$set:set,...(email?{$addToSet:{accessEmails:email}}:{})})
+ if(!update.matchedCount)return res.status(409).send('Дождитесь завершения заданий или обновите страницу')
+ await mongoClient.db().collection('access_changes').insertOne({recordingId:entry.id,actor:req.session.user?.email||'local-admin',action:'metadata-'+action,...(email?{email}:{}),timestamp:new Date()})
  res.redirect(303,'/recordings/'+encodeURIComponent(entry.id))
 }
