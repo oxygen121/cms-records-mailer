@@ -35,12 +35,24 @@ test -s "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
-for page in / /my-recordings /operations/queues /operations/diagnostics; do
+for page in / /my-recordings /operations/queues /operations/diagnostics /operations/ai-settings; do
   code="$(curl -ksS -b "$tmp/cookies" -o "$tmp/page.html" -w '%{http_code}' "$base$page")"
   test "$code" = 200
   test -s "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
+# Exercise admin-only settings and queue control with disposable records.
+test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/ai-settings")" = 403
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' --data-urlencode 'prompt=акт-допуск' -d 'vadThreshold=0.5' "$base/operations/ai-settings")" = 303
+curl -ksSf -b "$tmp/cookies" "$base/operations/ai-settings" | grep -q 'акт-допуск'
+docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
+db.history.insertOne({id:'ci-control',name:'CI queue',aiStatus:'pending',aiAttempts:0,timestamp:new Date(),mailStatus:'skipped'})
+JS
+for action in priority pause cancel; do
+  test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d "action=$action" "$base/operations/queues/ci-control/control")" = 303
+done
+curl -ksSf -b "$tmp/cookies" "$base/operations/queues" > "$tmp/queues.html"
+grep -q 'cancelled' "$tmp/queues.html"
 # Test real HTTP client against a local mock, not production AI or audio.
 docker compose exec -T app node --input-type=module - <<'JS'
 import assert from 'node:assert/strict'
@@ -54,6 +66,8 @@ const server=http.createServer(async(req,res)=>{
   assert.match(body,/name="split_on_word"\r\n\r\ntrue/)
   assert.match(body,/name="max_len"\r\n\r\n160/)
   assert.match(body,/name="response_format"\r\n\r\nverbose_json/)
+  assert.match(body,/name="prompt"\r\n\r\nакт-допуск/)
+  assert.match(body,/name="vad"\r\n\r\ntrue/)
   res.setHeader('Content-Type','application/json')
   res.end(JSON.stringify({text:'test',segments:[{start:0,end:1,text:'test'}]}))
  }else if(req.url==='/slow'){
@@ -69,7 +83,7 @@ const {aiJson}=await import('./src/services/aiHttp.js')
 const file='/tmp/ci-ai-mock.wav'
 try{
  await fs.writeFile(file,'mock WAV')
- assert.equal((await transcribeAudioChunk(file)).text,'test')
+ assert.equal((await transcribeAudioChunk(file,{prompt:'акт-допуск',vad:true,vadThreshold:0.5})).text,'test')
  await assert.rejects(aiJson('Whisper',url+'/error',{body:'x'}),/HTTP 503/)
  await assert.rejects(aiJson('Whisper',url+'/slow',{body:'x'}),/Whisper request failed/)
 }finally{await fs.rm(file,{force:true});server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}

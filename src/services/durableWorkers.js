@@ -25,7 +25,7 @@ function worker(status,attempts,next,filter,run,success,io) {
     busy=true
     const db=getHistoryCollection()
     try {
-      const row=await db.findOneAndUpdate({[status]:'pending',...due(next),...filter},{$set:{[status]:'processing'},$inc:{[attempts]:1}},{sort:status==='aiStatus'?{aiPriority:-1,timestamp:1}:{timestamp:1},returnDocument:'after'})
+      const row=await db.findOneAndUpdate({[status]:'pending',...due(next),...filter,...(status==='aiStatus'?{aiControl:{$exists:false}}:{})},{$set:{[status]:'processing'},$inc:{[attempts]:1}},{sort:status==='aiStatus'?{aiPriority:-1,timestamp:1}:{timestamp:1},returnDocument:'after'})
       if(!row)return
       try {
         const fields=await run(row)

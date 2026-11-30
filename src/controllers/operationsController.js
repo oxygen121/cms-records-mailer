@@ -30,7 +30,7 @@ export async function controlAiJob(req,res){
   if(process.env.AI_ENABLED!=='true')return res.sendStatus(409)
   result=await db.updateOne({id,aiStatus:{$in:['paused','cancelled']},aiControl:{$exists:false}},{$set:{aiStatus:'pending',aiAttempts:0,aiNext:new Date()},$unset:{aiStatusError:''}})
  }else if(action==='priority'){
-  result=await db.updateOne({id,aiStatus:'pending'},{$set:{aiPriority:Date.now()}})
+  result=await db.updateOne({id,aiStatus:'pending'},{$set:{aiPriority:Date.now(),aiNext:new Date()}})
  }else return res.sendStatus(400)
  if(!result.matchedCount)return res.sendStatus(409)
  res.redirect(303,'/operations/queues')

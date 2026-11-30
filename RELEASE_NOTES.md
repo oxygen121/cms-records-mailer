@@ -1,13 +1,10 @@
-# CMS Records 1.1.0-rc.2
+# CMS Records 1.1.0-rc.3
 
-Тестовая версия, не стабильный релиз. Включает функции RC1.
+CPU release candidate. Includes RC2. No NVIDIA/GPU changes.
 
-- Whisper API: split_on_word=true, max_len=160, сохранены временные метки. Исправляет причину разрыва слов при переносах whisper.cpp.
-- Нормализация транскрипции: объединение коротких сегментов, восстановление границ слов при наличии подтверждения в полном тексте Whisper, сохранение времени начала и исходных сегментов. Не генерирует речь и не определяет голос по старым записям.
-- Исходная расшифровка доступна в TXT; повторный AI без полного распознавания может отформатировать ранее сохранённые сегменты, но утраченные границы слов не восстановит.
-- MongoDB checkpoints для готовых аудиофрагментов и блоков протокола, привязанные к записи, ревизии и хешу входных данных; срок хранения 30 дней. Повторное полное распознавание создаёт новую ревизию.
-- Прогресс FFmpeg / Whisper / протокол по завершённым единицам, обновление страницы очереди каждые 10 секунд.
-- Настраиваемые HTTP-тайм-ауты AI (900000 мс), подробные коды ошибок, фрагменты по 180 секунд по умолчанию.
-- CPU-образ whisper.cpp:main, явный запуск whisper-server, healthcheck Llama на 8081, AI_MODELS_PATH для каталога моделей.
-- Без изменений CDR, определения участников, NFS-оригиналов, SMTP и видеоплеера. Реальный CMS/AI тест на целевой ВМ остаётся обязательным.
-- При обновлении существующей установки сохраните .env, certs, MongoDB volumes и локальные параметры моделей. Новые значения .env.example не заменяют существующий .env автоматически.
+- Recommended ASR: full Whisper large-v3 Q5_0; explicit model file/name, no silent replacement or automatic download.
+- Admin AI settings: initial prompt, VAD and threshold, optional separate LLM punctuation/case editing. Edits are checked against original word tokens; no lexical substitutions and no automatic use in summary. Defaults VAD/edit off until configured.
+- Queue pause/cancel at next safe processing boundary; resume with saved checkpoints; priority for pending tasks, no preemption. No service restart required. Cancel retains checkpoints (30 days). One app instance.
+- Service URI exclusions for roster and CDR, group roster sessions by SIP/JID when available, count overlapping presence once. Raw samples remain for diagnostics; CDR stays a separate per-leg source. Old records with missing URI cannot be reliably merged; configured exact service name can be hidden on recording page.
+- Better grouping of very short transcript rows and HH:MM:SS participant stats.
+- Real CMS integration, VAD timestamps, actual inference quality and performance on target VM still require verification. No video playback changes.

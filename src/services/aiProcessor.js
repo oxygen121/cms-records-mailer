@@ -16,7 +16,7 @@ export async function transcribeDirectoryChunks(recId,chunksDir,intervals=[],{ca
  await progress('whisper',0,files.length)
  for(let i=0;i<files.length;i++){
   const file=path.join(chunksDir,files[i]),exact=offsets.has(files[i]),offset=exact?offsets.get(files[i]):i*CHUNK_DURATION_SEC
-  const key=hash(JSON.stringify(['asr-v4',settings,i,offset,process.env.WHISPER_MODEL_NAME||'',process.env.WHISPER_API_URL||'',process.env.WHISPER_LANGUAGE||'',hash(await fs.readFile(file))]))
+  const key=hash(JSON.stringify(['asr-v4',settings,i,offset,process.env.WHISPER_MODEL_NAME||'',process.env.WHISPER_MODEL_FILE||'',process.env.WHISPER_VAD_ARGS||'',process.env.WHISPER_API_URL||'',process.env.WHISPER_LANGUAGE||'',hash(await fs.readFile(file))]))
   const parts=await checkpointed(cache,'whisper',key,async()=>{
    logger.info('Whisper chunk '+(i+1)+'/'+files.length+' '+recId)
    return parseRawWhisperSegments(await transcribeAudioChunk(file,settings),offset)

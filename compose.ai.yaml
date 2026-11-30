@@ -2,7 +2,7 @@ services:
   whisper:
     image: ${WHISPER_IMAGE:?Set tested whisper.cpp server image}
     restart: unless-stopped
-    command: ["whisper-server -m /models/whisper.bin --host 0.0.0.0 --port 8080 -t ${WHISPER_THREADS:-6} -l ${WHISPER_LANGUAGE:-ru} -ng"]
+    command: ["whisper-server -m /models/${WHISPER_MODEL_FILE:-whisper.bin} --host 0.0.0.0 --port 8080 -t ${WHISPER_THREADS:-6} -l ${WHISPER_LANGUAGE:-ru} -ng ${WHISPER_VAD_ARGS:-}"]
     volumes:
       - ${AI_MODELS_PATH:-./models}:/models:ro
   llama:
