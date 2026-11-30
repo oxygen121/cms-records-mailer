@@ -32,7 +32,7 @@ base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.1.0-rc.5' "$tmp/login.html"
+grep -q 'class="version-label">v1.1.0-rc.6' "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
@@ -41,7 +41,7 @@ for page in / /archive /audit /my-recordings /operations/queues /operations/diag
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.1.0-rc.5' "$tmp/page.html"
+  grep -q 'class="version-label">v1.1.0-rc.6' "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
@@ -60,6 +60,18 @@ grep -q 'data-state="cancelled"' "$tmp/queues.html"
 curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-control" > "$tmp/recording.html"
 grep -q 'class="portal-header"' "$tmp/recording.html"
 grep -q 'class="version-label"' "$tmp/recording.html"
+# Reattribute a stored CMS recording without starting ASR/LLM or sending mail.
+docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
+db.history.insertOne({id:'ci-speakers',name:'CI speakers',callId:'ci-call',aiStatus:'done',aiMailStatus:'skipped',mailStatus:'skipped',timestamp:new Date(),transcript:'Привет коллеги',summary:'Старый протокол',rawTranscriptSegments:[{start:0,end:2,text:'Привет коллеги',timingExact:true,timedUnits:[{start:0,end:1,text:'Привет'},{start:1,end:2,text:'коллеги'}]}],speakerIntervals:[{start:0,end:1,participantId:'a',name:'Иван'},{start:1,end:2,participantId:'b',name:'Иван'}],participants:[{participantId:'a',name:'Иван',presentSeconds:2,activeSeconds:1},{participantId:'b',name:'Иван',presentSeconds:2,activeSeconds:1}]})
+JS
+test "$(curl -ksS -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base/operations/queues/ci-speakers/reattribute")" = 403
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base/operations/queues/ci-speakers/reattribute")" = 303
+curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-speakers" > "$tmp/speakers.html"
+grep -q 'Иван (подключение 1)' "$tmp/speakers.html"
+grep -q 'Иван (подключение 2)' "$tmp/speakers.html"
+grep -q '100% фрагментов' "$tmp/speakers.html"
+grep -q 'Атрибуция обновлена после генерации протокола' "$tmp/speakers.html"
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'kind=aiMail' "$base/operations/queues/ci-speakers/retry")" = 409
 # Test real HTTP client against a local mock, not production AI or audio.
 docker compose exec -T app node --input-type=module - <<'JS'
 import assert from 'node:assert/strict'
@@ -71,6 +83,7 @@ const server=http.createServer(async(req,res)=>{
  const body=Buffer.concat(parts).toString()
  if(req.url==='/inference'){
   assert.match(body,/name="split_on_word"\r\n\r\ntrue/)
+  assert.match(body,/name="token_timestamps"\r\n\r\ntrue/)
   assert.match(body,/name="max_len"\r\n\r\n160/)
   assert.match(body,/name="response_format"\r\n\r\nverbose_json/)
   assert.match(body,/name="prompt"\r\n\r\nакт-допуск/)

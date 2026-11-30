@@ -6,7 +6,7 @@ export function participantAddress(value){
 }
 export function excludedParticipant(p,configured=process.env.CMS_EXCLUDED_PARTICIPANTS||''){
  const denied=new Set(configured.split(',').map(participantAddress).filter(Boolean))
- return [p?.uri,p?.name].some(v=>denied.has(participantAddress(v)))
+ return [p?.uri,p?.name,typeof p?.participantId==='string'&&p.participantId.startsWith('uri:')?p.participantId.slice(4):''].some(v=>denied.has(participantAddress(v)))
 }
 export function identityKey(p){
  const address=participantAddress(p.uri)

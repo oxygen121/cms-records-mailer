@@ -8,7 +8,6 @@ import { resolveMedia } from '../cdrProcessor.js'
 import fs from 'node:fs/promises'
 import logger from '../utils/logger.js'
 import {checkpointId} from '../utils/aiCheckpoint.js'
-import {normalizeTranscriptSegments,renderReadableTranscript} from '../utils/transcriptNormalization.js'
 import {renderTranscript} from '../utils/speakerTimeline.js'
 import {getAiSettings} from './aiSettingsStore.js'
 import {editTranscript} from './transcriptEditor.js'
@@ -87,7 +86,7 @@ export async function startDurableWorkers(io) {
       return {summary,transcript,speakerSummaryStale:false,aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()},aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}
     } finally {if(chunks)await fs.rm(chunks,{recursive:true,force:true})}
   },'done',io)
-  const aiMail=worker('aiMailStatus','aiMailAttempts','aiMailNext',{aiStatus:'done'},async row=>{
+  const aiMail=worker('aiMailStatus','aiMailAttempts','aiMailNext',{aiStatus:'done',speakerSummaryStale:{$ne:true}},async row=>{
     if(process.env.AI_EMAIL_ENABLED==='false'||!row.recipient)return {aiMailStatus:'skipped'}
     await sendAiSummaryEmail(row.recipient,row.name,row.duration,row.summary,row.transcript)
   },'success',io)
