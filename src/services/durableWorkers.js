@@ -73,8 +73,8 @@ export async function startDurableWorkers(io) {
         const result=await transcribeDirectoryChunks(row.id,chunks,timeline,{cache,progress,settings})
         segments=result.segments
         transcript=result.transcript
-        await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments,rawTranscript:result.rawTranscript,rawTranscriptSegments:result.rawSegments,transcriptFormatVersion:2}})
-      }else if(row.transcriptFormatVersion!==2&&Array.isArray(row.transcriptSegments)&&row.transcriptSegments.length){
+        await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments,rawTranscript:result.rawTranscript,rawTranscriptSegments:result.rawSegments,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3}})
+      }else if(!([2,3].includes(row.transcriptFormatVersion))&&Array.isArray(row.transcriptSegments)&&row.transcriptSegments.length){
         const raw=row.rawTranscriptSegments||row.transcriptSegments
         segments=normalizeTranscriptSegments(raw)
         transcript=renderReadableTranscript(segments)
@@ -83,7 +83,7 @@ export async function startDurableWorkers(io) {
       if(settings.edit&&segments.length){const editedTranscript=await editTranscript(segments,{cache,progress});await db.updateOne({_id:row._id},{$set:{editedTranscript}})}
       const summary=await generateMeetingSummary(row.name,transcript,{cache,progress})
       if(!summary)throw new Error('Empty summary')
-      return {summary,transcript,aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()},aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}
+      return {summary,transcript,speakerSummaryStale:false,aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()},aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}
     } finally {if(chunks)await fs.rm(chunks,{recursive:true,force:true})}
   },'done',io)
   const aiMail=worker('aiMailStatus','aiMailAttempts','aiMailNext',{aiStatus:'done'},async row=>{

@@ -12,6 +12,7 @@ export async function transcribeAudioChunk(wavPath,settings=defaultAiSettings())
  form.append('temperature','0.0')
  // whisper.cpp otherwise wraps at token boundaries (often inside Cyrillic words).
  form.append('split_on_word','true')
+ form.append('token_timestamps','true')
  form.append('max_len','160')
  form.append('prompt',settings.prompt||'')
  form.append('vad',String(settings.vad===true))

@@ -7,7 +7,7 @@ test('segments preserve timing and unknown fallback',()=>{
  assert.equal(parseWhisperSegments({text:'fallback'})[0].end,null)
  assert.match(renderTranscript(s),/Говорящий не определён/)
 })
-test('only unambiguous full coverage is attributed',()=>{
+test('only unambiguous sufficient coverage is attributed',()=>{
  const s={start:2,end:4}
  const a={start:1,end:5,participantId:'a',name:'Иван'}
  assert.equal(identifySpeaker(s,[a]).name,'Иван')

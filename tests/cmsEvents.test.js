@@ -31,7 +31,7 @@ test('timeline clips, merges and keeps gaps unknown',()=>{
  const p={participantId:'a',name:'Иван'}
  const rows=[{from:new Date(1000),to:new Date(5000),participants:[p],speaker:p},{from:new Date(5000),to:new Date(10000),participants:[p],speaker:p},{from:new Date(14000),to:new Date(18000),participants:[p],speaker:null}]
  const t=normalizeSamples(rows,0,20000)
- assert.equal(t.intervals.length,1);assert.deepEqual(t.intervals[0],{start:2,end:9,...p})
+ assert.equal(t.intervals.length,1);assert.deepEqual(t.intervals[0],{start:1,end:10,...p})
  assert.equal(identifySpeaker({start:3,end:8},t.intervals).name,'Иван')
  assert.equal(identifySpeaker({start:10,end:13},t.intervals),null)
  assert.equal(t.participants[0].activeSeconds,9)

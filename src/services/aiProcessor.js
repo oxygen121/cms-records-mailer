@@ -2,8 +2,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {transcribeAudioChunk} from './whisperClient.js'
-import {identifySpeaker,renderTranscript} from '../utils/speakerTimeline.js'
-import {parseRawWhisperSegments,normalizeTranscriptSegments,renderReadableTranscript} from '../utils/transcriptNormalization.js'
+import {renderTranscript} from '../utils/speakerTimeline.js'
+import {attributeTranscript} from '../utils/speakerAttribution.js'
+import {parseRawWhisperSegments} from '../utils/transcriptNormalization.js'
 import {checkpointed,hash} from '../utils/aiCheckpoint.js'
 import logger from '../utils/logger.js'
 const CHUNK_DURATION_SEC=Number(process.env.AI_CHUNK_DURATION_SEC)||180
@@ -16,15 +17,15 @@ export async function transcribeDirectoryChunks(recId,chunksDir,intervals=[],{ca
  await progress('whisper',0,files.length)
  for(let i=0;i<files.length;i++){
   const file=path.join(chunksDir,files[i]),exact=offsets.has(files[i]),offset=exact?offsets.get(files[i]):i*CHUNK_DURATION_SEC
-  const key=hash(JSON.stringify(['asr-v4',settings,i,offset,process.env.WHISPER_MODEL_NAME||'',process.env.WHISPER_MODEL_FILE||'',process.env.WHISPER_VAD_ARGS||'',process.env.WHISPER_API_URL||'',process.env.WHISPER_LANGUAGE||'',hash(await fs.readFile(file))]))
+  const key=hash(JSON.stringify(['asr-v5-token-timing',settings,i,offset,process.env.WHISPER_MODEL_NAME||'',process.env.WHISPER_MODEL_FILE||'',process.env.WHISPER_VAD_ARGS||'',process.env.WHISPER_API_URL||'',process.env.WHISPER_LANGUAGE||'',hash(await fs.readFile(file))]))
   const parts=await checkpointed(cache,'whisper',key,async()=>{
    logger.info('Whisper chunk '+(i+1)+'/'+files.length+' '+recId)
    return parseRawWhisperSegments(await transcribeAudioChunk(file,settings),offset)
   })
-  for(const s of parts)rawSegments.push({...s,speaker:exact?identifySpeaker(s,intervals):null})
+  for(const s of parts)rawSegments.push({...s,timingExact:exact,speaker:null})
   await progress('whisper',i+1,files.length)
  }
  if(!rawSegments.length)throw Error('Transcribed text is empty')
- const segments=normalizeTranscriptSegments(rawSegments)
- return {rawSegments,rawTranscript:renderTranscript(rawSegments),segments,transcript:renderReadableTranscript(segments)}
+ const attributed=attributeTranscript(rawSegments,intervals)
+ return {rawSegments,rawTranscript:renderTranscript(rawSegments),...attributed}
 }

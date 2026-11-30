@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {parseWhisperSegments,formatTimecode} from './speakerTimeline.js'
+import {timedTextUnits} from './timedTextUnits.js'
 
 // Preserve original whitespace; only trust a no-space boundary when supported by
 // the full ASR text AND evidence that other word boundaries were preserved.
@@ -27,7 +28,7 @@ export function parseRawWhisperSegments(data,offset=0){
  return segments.map((s,i)=>{
   const rawJoin=i>0&&!/^\s/u.test(source[i].text)&&!/\s$/u.test(source[i-1].text)
   const supported=newlineFormat&&hasRawBoundaries?rawJoin:valid&&joins[i]
-  return {...s,rawText:source[i].text,joinPrevious:Boolean(supported&&/[\p{L}]$/u.test(source[i-1]?.text.trim()||'')&&/^\p{Ll}/u.test(s.text))}
+  return {...s,rawText:source[i].text,timedUnits:timedTextUnits(s,source[i].words,offset),joinPrevious:Boolean(supported&&/[\p{L}]$/u.test(source[i-1]?.text.trim()||'')&&/^\p{Ll}/u.test(s.text))}
  })
 }
 
