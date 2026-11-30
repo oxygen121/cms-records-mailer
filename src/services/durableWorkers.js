@@ -14,6 +14,7 @@ import {editTranscript} from './transcriptEditor.js'
 import {AiControlError,isControlledState} from '../utils/aiQueueControl.js'
 import {excludedParticipant} from '../utils/participantIdentity.js'
 import {recordingTranscript} from '../utils/recordingTranscript.js'
+import {diarizeFile,diarizationEnabled} from './diarizationClient.js'
 import {attributeTranscript} from '../utils/speakerAttribution.js'
 
 const retryAt = attempts => new Date(Date.now()+Math.min(3600000,30000*2**attempts))
@@ -81,6 +82,27 @@ export async function startDurableWorkers(io) {
         segments=result.segments;transcript=result.transcript
         await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:segments,rawTranscript:row.rawTranscript||row.transcript||renderTranscript(raw),rawTranscriptSegments:raw,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3}})
       }
+      if(diarizationEnabled&&(row.diarizationRequested||!row.diarization&&row.diarizationStatus!=='failed')){
+        const fresh=await db.findOne({_id:row._id},{projection:{rawTranscriptSegments:1}})
+        if(fresh?.rawTranscriptSegments?.length){
+          await progress('diarization',0,1)
+          try{
+            const data=await diarizeFile(await resolveMedia(row.coSpaceId,row.fileName))
+            await progress('diarization',1,1)
+            const attributed=attributeTranscript(fresh.rawTranscriptSegments,row.speakerIntervals||[],row.participants||[],data)
+            segments=attributed.segments;transcript=attributed.transcript
+            const changed=transcript!==row.transcript
+            await db.updateOne({_id:row._id},{$set:{diarization:data,diarizationStatus:'done',transcript,transcriptSegments:segments,speakerAttribution:attributed.speakerAttribution,editedTranscript:null,...(row.diarizationRequested?{speakerSummaryStale:Boolean(row.speakerSummaryStale||changed&&row.summary)}:{})},$unset:{diarizationError:''}})
+            if(row.diarizationRequested)return {diarizationRequested:false,aiMailStatus:'skipped',aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()}}
+          }catch(e){
+            if(e instanceof AiControlError)throw e
+            await db.updateOne({_id:row._id},{$set:{diarizationStatus:'failed',diarizationError:'Pyannote unavailable or audio processing failed'}})
+            if(row.diarizationRequested)throw Error('Pyannote: не удалось обработать запись')
+            logger.warn('Pyannote: fallback to CMS attribution')
+          }
+        }else if(row.diarizationRequested)throw Error('Pyannote: нет исходных сегментов')
+      }
+      if(row.diarizationRequested)throw Error('Pyannote отключён')
       if(settings.edit&&segments.length){const editedTranscript=await editTranscript(segments,{cache,progress});await db.updateOne({_id:row._id},{$set:{editedTranscript}})}
       transcript=recordingTranscript({...row,transcript,transcriptSegments:segments})
       const summary=await generateMeetingSummary(row.name,transcript,{cache,progress})
