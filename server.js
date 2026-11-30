@@ -22,6 +22,7 @@ import { auditMiddleware } from './src/utils/auditMiddleware.js'
 import { i18nMiddleware } from './src/utils/i18n.js'
 import logger from './src/utils/logger.js'
 import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
+import { startCmsEvents } from './src/services/cmsEvents.js'
 import { startDurableWorkers } from './src/services/durableWorkers.js'
 import { dbReady, isMongoAlive } from './src/utils/db.js'
 import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail } from './src/controllers/operationsController.js'
@@ -170,6 +171,7 @@ global.io.engine.use(sessionMiddleware)
 global.io.use((socket, next) => socket.request.session?.isAdmin ? next() : next(new Error('Unauthorized')))
 app.set('io', global.io)
 await dbReady
+await startCmsEvents()
 await startCdrWorker(global.io)
 await startDurableWorkers(global.io)
 startHealthCheck(global.io)

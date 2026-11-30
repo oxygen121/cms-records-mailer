@@ -47,7 +47,7 @@ export async function startDurableWorkers(io) {
       if(!transcript) {
         chunks=await extractAudioChunks(file)
         if(!chunks)throw new Error('Audio extraction failed')
-        const timeline=await mongoClient.db().collection('speaker_intervals').find({recordingId:row.id}).sort({start:1}).limit(100000).toArray()
+        const timeline=Array.isArray(row.speakerIntervals)?row.speakerIntervals:[]
         const result=await transcribeDirectoryChunks(row.id,chunks,timeline)
         transcript=result.transcript
         await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments}})

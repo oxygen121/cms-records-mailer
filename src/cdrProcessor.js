@@ -7,6 +7,7 @@ import { parseCdrPath } from './utils/pathParser.js'
 import { resolveRecordingRecipient } from './utils/recipientResolver.js'
 import { formatDuration } from './utils/durationHelper.js'
 import logger from './utils/logger.js'
+import {collectRecordingTimeline} from './services/cmsEvents.js'
 
 const host = (process.env.RECORDER_STORAGE_SERVER || 'localhost').replace(/^https:\/\//,'').replace(/\/$/,'')
 const storage = process.env.RECORDER_STORAGE_PATH || '/mnt/records/spaces/'
@@ -15,6 +16,10 @@ export const recordingsCache = new Map()
 const events = () => mongoClient.db().collection('recording_events')
 let busy = false
 export async function handleCdrRecord(record,io) {
+  if(process.env.CMS_EVENTS_ENABLED==='true' && record.type==='callStart' && typeof record.call?.id==='string' && typeof record.call?.callCorrelator==='string'){
+    await dbReady
+    await mongoClient.db().collection('cms_call_map').updateOne({_id:record.call.id},{$set:{callKey:record.call.callCorrelator,updated:new Date()}},{upsert:true})
+  }
   const id = record.recording?.id
   if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,128}$/.test(id)) return
   if (!['recordingStart','recordingEnd'].includes(record.type)) return
@@ -29,7 +34,7 @@ export async function handleCdrRecord(record,io) {
   } else {
     await events().updateOne({_id:id},{$setOnInsert:{created:now,attempts:0,status:'active'},$min:{ended:now},$set:{reason:String(record.reason || 'normal')}},{upsert:true})
   }
-  await events().updateOne({_id:id,status:'active',rawPath:{$exists:true},ended:{$exists:true}},{$set:{status:'pending',nextAttempt:now}})
+  await events().updateOne({_id:id,status:'active',rawPath:{$exists:true},ended:{$exists:true}},{$set:{status:'pending',nextAttempt:new Date(Date.now()+(process.env.CMS_EVENTS_ENABLED==='true'?20000:0))}})
   const current = await events().findOne({_id:id})
   if (current.status==='active' && current.rawPath && !current.ended) {
     recordingsCache.set(id,{path:current.rawPath,name:'Recording',owner:'Pending',startTime:current.started?.getTime() || now.getTime()})
@@ -50,8 +55,9 @@ async function finalize(job) {
   const size=await waitForFileReady(file)
   if (!size) throw new Error('Recording is not ready')
   const {confName,recipient,userName,ownerMissing}=await resolveRecordingRecipient(coSpaceId)
+  const timeline=await collectRecordingTimeline(job).catch(e=>{logger.warn('Speaker timeline unavailable: '+(e.code||e.name));return {intervals:[],participants:[],observedSeconds:0}})
   const duration=formatDuration(Math.max(0,Math.floor((job.ended-job.started)/1000)))
-  await saveToArchive({id:job._id,name:confName,recipient:Array.isArray(recipient)?recipient.join(', '):recipient,userName,ownerMissing,accessEmails:ownerMissing?[]:(Array.isArray(recipient)?recipient:[recipient]).filter(v=>typeof v==='string'&&v.includes('@')).map(v=>v.trim().toLowerCase()),coSpaceId,fileName,callId:job.callId||null,recordingStarted:job.started,recordingClock:job.recordingClock,path:'https://'+host+'/recordings/'+job._id,time:job.ended.toLocaleString('ru-RU'),timestamp:job.ended,duration,reason:job.reason,fileSize:(size/1048576).toFixed(1)+' MB',mailStatus:'pending',mailAttempts:0,aiStatus:process.env.AI_ENABLED==='true'?'pending':'skipped',aiAttempts:0,summary:null,transcript:null})
+  await saveToArchive({id:job._id,name:confName,recipient:Array.isArray(recipient)?recipient.join(', '):recipient,userName,ownerMissing,accessEmails:ownerMissing?[]:(Array.isArray(recipient)?recipient:[recipient]).filter(v=>typeof v==='string'&&v.includes('@')).map(v=>v.trim().toLowerCase()),coSpaceId,fileName,callId:job.callId||null,recordingStarted:job.started,recordingClock:job.recordingClock,speakerIntervals:timeline.intervals,participants:timeline.participants,speakerObservedSeconds:timeline.observedSeconds,path:'https://'+host+'/recordings/'+job._id,time:job.ended.toLocaleString('ru-RU'),timestamp:job.ended,duration,reason:job.reason,fileSize:(size/1048576).toFixed(1)+' MB',mailStatus:'pending',mailAttempts:0,aiStatus:process.env.AI_ENABLED==='true'?'pending':'skipped',aiAttempts:0,summary:null,transcript:null})
 }
 async function tick(io) {
   if(busy)return

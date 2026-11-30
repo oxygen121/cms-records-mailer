@@ -24,3 +24,29 @@ export function formatTimecode(seconds){
 export function renderTranscript(segments){
  return segments.map(s=>'['+formatTimecode(s.start)+'] '+(s.speaker?s.speaker.name+' (CMS, приблизительно)':'Говорящий не определён')+': '+s.text).join('\n\n')
 }
+
+export function normalizeSamples(rows,recordingStart,recordingEnd,offset=0){
+ const intervals=[],participants=new Map()
+ let observedSeconds=0,lastEnd=0
+ for(const row of rows){
+  const start=Math.max(0,(new Date(row.from).getTime()+offset-recordingStart)/1000)
+  const end=Math.min((recordingEnd-recordingStart)/1000,(new Date(row.to).getTime()+offset-recordingStart)/1000)
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)continue
+  // Overlapping node observations are ambiguous: retain no speaker for overlap.
+  if(start<lastEnd){const last=intervals.at(-1);if(last)last.name=null;continue}
+  lastEnd=end;observedSeconds+=end-start
+  for(const p of row.participants||[]){
+   if(!p.participantId)continue
+   const item=participants.get(p.participantId)||{participantId:p.participantId,name:p.name,presentSeconds:0,activeSeconds:0}
+   item.name=p.name||item.name;item.presentSeconds+=end-start
+   if(row.speaker?.participantId===p.participantId)item.activeSeconds+=end-start
+   participants.set(p.participantId,item)
+  }
+  const p=row.speaker
+  const prev=intervals.at(-1)
+  if(prev&&prev.end===start&&prev.participantId===(p?.participantId||null)&&prev.name===(p?.name||null))prev.end=end
+  else intervals.push({start,end,participantId:p?.participantId||null,name:p?.name||null})
+ }
+ // Trim one second from each identified interval to account for transition jitter.
+ return {intervals:intervals.filter(i=>i.name&&i.end-i.start>2).map(i=>({...i,start:i.start+1,end:i.end-1})),participants:[...participants.values()],observedSeconds}
+}
