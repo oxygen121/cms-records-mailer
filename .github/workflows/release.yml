@@ -1,7 +1,7 @@
-name: Release candidate
+name: Stable release
 on:
   push:
-    branches: [release/1.1.0-rc.9]
+    branches: [release/1.1.0]
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,13 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7.0.1
-      - run: gh release create v1.1.0-rc.9 --target "$GITHUB_SHA" --prerelease --title "CMS Records 1.1.0-rc.9" --notes-file RELEASE_NOTES.md
+        with:
+          fetch-depth: 0
+      - name: Promote verified commit to main (fast-forward only)
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor origin/main HEAD
+          git push origin HEAD:main
+      - run: gh release create v1.1.0 --target "$GITHUB_SHA" --latest --title "CMS Records 1.1.0" --notes-file RELEASE_NOTES.md
         env:
           GH_TOKEN: ${{ github.token }}

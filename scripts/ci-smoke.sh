@@ -34,7 +34,7 @@ base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.1.0-rc.9' "$tmp/login.html"
+grep -q 'class="version-label">v1.1.0' "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
@@ -43,7 +43,7 @@ for page in / /archive /audit /my-recordings /operations/queues /operations/diag
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.1.0-rc.9' "$tmp/page.html"
+  grep -q 'class="version-label">v1.1.0' "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
@@ -159,7 +159,11 @@ docker compose exec -T app sh -c 'printf "\n2026-01-01 00:00:00 [error]: RC9 smo
 curl -ksSf -b "$tmp/cookies" "$base/operations/diagnostics/logs?level=error&q=RC9%20smoke&limit=100" > "$tmp/logs.json"
 grep -q 'RC9 smoke log' "$tmp/logs.json"
 ! grep -q 'change-me' "$tmp/logs.json"
-echo 'Portal-only deletion, original preservation, Russian UI and log authorization OK'
+docker compose logs --no-color app > "$tmp/startup.log"
+grep -Fq 'Web UI: https://127.0.0.1:8443 (listener TCP 8443)' "$tmp/startup.log"
+grep -Fq 'CDR: https://127.0.0.1:5000 (listener TCP 5000)' "$tmp/startup.log"
+! grep -Eq '127\.0\.0\.1:8443:(8443|5000)' "$tmp/startup.log"
+echo 'Portal-only deletion, original preservation, Russian UI, log authorization and listener URLs OK'
 # Test real HTTP client against a local mock, not production AI or audio.
 docker compose exec -T app node --input-type=module - <<'JS'
 import assert from 'node:assert/strict'

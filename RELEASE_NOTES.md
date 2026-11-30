@@ -1,7 +1,25 @@
-# CMS Records 1.1.0-rc.9
+# CMS Records 1.1.0
 
-- Delete conferences from CMS Records only; original MP4 on NFS remains unchanged. Remove writable retention service and physical-delete options. Full removal strips archive contents, ACLs and guest links, tagged checkpoints, record-specific CDR entry and associated access data. Keep minimal ID/source hash tombstone to prevent re-import. Shared raw CMS events and old untagged checkpoints expire by TTL; logs, backups and already sent mail are not retroactively purged.
-- Remove video retention setting; archive expiry deletes portal data and AI together, independent AI expiry remains. Migrate RC8 policy with automatic cleanup disabled; preserve locks. Old physical jobs are quarantined and can be cancelled. STOP any old RC8 retention container before upgrade.
-- Russian-only web UI; browser and old language cookies ignored. Existing APP_LANG still controls email/prompts/log locale independently.
-- Compact service status rows and separate SMTP panel. Admin-only log viewer with level/search, 100/200/500 rows, opt-in 10-second refresh, bounded reads (512 KiB), known-secret redaction, safe text rendering. Reads app Winston logs, not all container stdout. No Docker socket. Media warnings and debug messages routed to application logger.
-- Tests for original preservation, tombstone, deletion authorization, Russian UI and log filtering/redaction. Real browser rendering and production NAS not tested.
+Первый стабильный выпуск форка после RC1–RC9. Включает все опубликованные исправления и функциональность RC9.
+
+## Новое в сравнении с RC9
+
+- Корректные адреса Web UI и CDR в стартовых логах: публичный origin отдельно от порта listener, без дублирования портов.
+- Диагностика Whisper предпочитает настроенный файл устаревшему имени, показывает предупреждение и параметры конфигурации. Llama использует /v1/models, если доступен.
+- Наследуемые утилиты физического удаления и перезаписи MP4 отключены; NFS всегда RO в Compose.
+- Полностью обновлены README, руководство эксплуатации и сводный CHANGELOG относительно исходного форка.
+- Стабильный тег публикуется только после CI; main продвигается fast-forward до проверенного коммита.
+
+## Основные изменения относительно upstream
+
+Docker/Compose, постоянные ACL-ссылки и Keycloak, личный кабинет, устойчивые CDR/AI/SMTP очереди, безопасный импорт, TXT/DOCX, CMS Events и приблизительные говорящие, Large V3 Q5_0 + VAD, checkpoints и управление AI, единый русский UI, Outlook-совместимые письма, MP4-кеш с LRU, настройки хранения и удаление только из портала, диагностика с логами.
+
+Подробно: [CHANGELOG.md](CHANGELOG.md), [README.md](README.md), [docs/docker-ru.md](docs/docker-ru.md).
+
+## Обновление
+
+Сохранить .env, сертификаты, MongoDB и volumes; завершить активные задания. Остановить старый RC8 retention worker, если он существует. Переключиться на v1.1.0 и пересобрать только app. Не требуется изменение модели, NFS или схемы данных по сравнению с RC9. Старые строки startup logs сохраняются до ротации.
+
+## Проверки и ограничения
+
+Автоматический CI: синтаксис, unit tests, Compose, Docker smoke, аутентификация, шаблоны, mocked AI API, FFmpeg, Range, кеш, удаление данных портала без изменения исходника, журнал, стартовые URL. Не является проверкой реальных Keycloak/SMTP/CMS/NFS, качества AI и отображения во всех клиентах. Whisper model identity не подтверждается через health API, показывается конфигурация. Сессии в памяти, один экземпляр app, без GPU профиля.
