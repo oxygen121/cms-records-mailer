@@ -29,7 +29,7 @@ export function attributeTranscript(raw,intervals,participants=[],diarization=nu
    const unit={...u,timingExact:s.timingExact}
    const direct=identifySpeaker(unit,evidence)
    const voice=clusters?.resolve(unit)
-   const speaker=direct&&!direct.inferred?direct:voice||direct
+   const speaker=voice?.confirmed ? voice : direct&&!direct.inferred ? direct : voice||direct
    atoms.push({...u,joinPrevious:i===0&&Boolean(s.joinPrevious),timingExact:s.timingExact,speaker:speaker?{...speaker,label:labels.get(speaker.participantId)||speaker.name}:null})
   }
  }
