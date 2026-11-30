@@ -56,6 +56,10 @@ export function clusterResolver(data,intervals){
   const rank=[...groups].sort((a,b)=>b[1]-a[1])
   if(!rank.length||rank[0][1]/(s.end-s.start)<0.7||rank.slice(1).some(x=>x[1]>0.05))return null
   const [cluster]=rank[0],p=mapped.get(cluster)
+  const confirmed=data.confirmedSpeakers?.find(person=>person.cluster===cluster)
+  if(confirmed&&!regular(s).some(t=>t.cluster!==cluster&&overlap(s,t)>0)){
+   return {participantId:confirmed.participantId,name:confirmed.name,diarized:true,confirmed:true}
+  }
   // Never apply a mapped name where direct evidence contradicts it.
   if(p&&!cms(s).some(i=>overlap(s,i)>0&&(i.blocked||i.participantId&&i.participantId!==p.participantId))&&!regular(s).some(t=>t.cluster!==cluster&&overlap(s,t)>0))return {...p,diarized:true}
   return {participantId:'voice:'+cluster,name:labels.get(cluster),anonymous:true,diarized:true}
