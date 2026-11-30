@@ -1,0 +1,22 @@
+services:
+  retention:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    command: ["node", "scripts/retention-worker.js"]
+    volumes:
+      - type: bind
+        source: ${RETENTION_RW_SPACES_PATH:?Set separate writable NAS mount}
+        target: /mnt/retention/spaces
+        bind:
+          create_host_path: false
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
