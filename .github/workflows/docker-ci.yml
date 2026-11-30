@@ -17,4 +17,4 @@ jobs:
       - run: node --check server.js
       - run: node --test tests/*.test.js
       - run: cp .env.example .env && docker compose config --quiet && docker compose -f compose.yaml -f compose.ai.yaml config --quiet
-      - run: docker build -t cms-records-mailer:ci .
+      - run: bash scripts/ci-smoke.sh
