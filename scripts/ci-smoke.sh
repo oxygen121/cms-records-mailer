@@ -34,7 +34,7 @@ base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.1.3' "$tmp/login.html"
+grep -q 'class="version-label">v1.2.0-beta.1' "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
@@ -43,7 +43,7 @@ for page in / /archive /audit /my-recordings /operations/queues /operations/diag
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.1.3' "$tmp/page.html"
+  grep -q 'class="version-label">v1.2.0-beta.1' "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
@@ -165,6 +165,9 @@ assert.equal(missing.confName,'CDR title');assert.equal(missing.ownerMissing,tru
 process.exit(0)
 JS
 echo 'Attributed export, manual metadata and temporary coSpace fallback OK'
+# Optional diarization remains off in the base Compose; endpoint is admin-only.
+test "$(curl -ksS -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base/operations/queues/ci-speakers/diarize")" = 403
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base/operations/queues/ci-speakers/diarize")" = 409
 # Render existing Markdown without regenerating AI. Preserve raw exports.
 docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
 db.history.insertOne({id:'ci-minutes',name:'CI minutes',timestamp:new Date(),time:'30.11.2026',duration:'00:05:00',isLocked:true,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',summary:'## Протокол\n\n**1. Решения:**\n* Важный **текст**\n* <img src=x onerror=alert(1)>\n\n**2. Поручения:**\n3. Проверить\n4. Согласовать',transcript:'Исходная расшифровка'})
