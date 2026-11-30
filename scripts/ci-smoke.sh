@@ -30,11 +30,12 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
 # Throwaway key on disposable CI runner only; container runs as UID 1000.
 chmod 644 certs/server.key certs/server.crt
 docker compose up -d --build --wait --wait-timeout 180
+version_label=$(node -p "'class=\"version-label\">v' + require('./package.json').version + '<'")
 base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.2.0-beta.1' "$tmp/login.html"
+grep -Fq "$version_label" "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
@@ -43,7 +44,7 @@ for page in / /archive /audit /my-recordings /operations/queues /operations/diag
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.2.0-beta.1' "$tmp/page.html"
+  grep -Fq "$version_label" "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
