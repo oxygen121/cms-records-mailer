@@ -2,6 +2,7 @@
 import {WebSocket,getGlobalDispatcher} from 'undici'
 import {mongoClient} from '../utils/db.js'
 import logger from '../utils/logger.js'
+import {summarizeLegs} from '../utils/cdrParticipants.js'
 import {subscribeMessage,ackMessage,applyCallUpdates,applyRosterUpdates,rosterSnapshot,closedSample,chooseRosters,validId} from '../utils/cmsEventsProtocol.js'
 const enabled=process.env.CMS_EVENTS_ENABLED==='true'
 const nodes=[]
@@ -9,7 +10,7 @@ let selected=new Map(),activeIds=new Set(),serial=Promise.resolve(),started=fals
 const db=()=>mongoClient.db()
 const calls=()=>db().collection('cms_call_map')
 const samples=()=>db().collection('cms_roster_samples')
-export function eventsStatus(){return {enabled,nodes:nodes.map(n=>({host:n.base.host,online:n.online,subscriptions:n.rosters.size,lastMessage:n.lastMessage,error:n.error,rosterMessages:n.rosterMessages,invalidRoster:n.invalidRoster}))}}
+export function eventsStatus(){return {enabled,nodes:nodes.map(n=>({host:n.base.host,online:n.online,subscriptions:n.rosters.size,lastMessage:n.lastMessage,error:n.error,rosterMessages:n.rosterMessages,invalidRoster:n.invalidRoster,lastRosterShape:n.lastRosterShape||''}))}}
 function enqueue(fn){serial=serial.then(fn).catch(e=>logger.error('CMS Events operation failed: '+(e.code||e.name||'Error')));return serial}
 function send(n,obj){if(n.ws?.readyState!==WebSocket.OPEN)throw Error('Socket not open');n.ws.send(JSON.stringify(obj))}
 function reset(n,reason){
@@ -75,7 +76,7 @@ async function message(n,ws,raw,at){
    const r=n.rosters.get(s.index)
    if(!r)continue
    if(s.state==='active'){if(!r.active){r.active=true;r.people.clear();r.previous=null}}
-   else if(s.state==='deactivated'){n.blocked.set(r.call,Date.now()+15000);n.rosters.delete(s.index)}
+   else if(s.state==='deactivated'){n.blocked.set(r.call,Date.now()+15000);n.rosters.delete(s.index);n.dirty=true}
    else {r.active=false;r.previous=null;r.people.clear()}
   }
  }else if(m.subscriptionIndex===1&&m.type==='callListUpdate'){
@@ -95,12 +96,13 @@ async function message(n,ws,raw,at){
     await checkpoint(n,r,at)
     r.people=next;r.previous={...rosterSnapshot(next,n.calls.get(r.call)?.count),at}
     n.rosterMessages++
-   }catch(e){n.invalidRoster++;n.error='Unknown roster payload; check CMS version';r.previous=null;r.people.clear();n.blocked.set(r.call,Date.now()+15000);n.rosters.delete(r.index)}
+   }catch(e){n.invalidRoster++;n.error='Unknown roster payload; check CMS version';r.previous=null;r.people.clear();n.blocked.set(r.call,Date.now()+15000);n.rosters.delete(r.index);n.dirty=true;n.lastRosterShape=JSON.stringify({type:typeof m.type==='string'?m.type.replace(/[^A-Za-z0-9_-]/g,'').slice(0,60):'',keys:Object.keys(m.updates?.[0]||{}).filter(k=>/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(k)).slice(0,20)})}
   }
  }
  // ACK only after persistence. A rejected/unknown roster is dropped and re-subscribed.
  send(n,ackMessage(m.messageId))
  reconcile()
+ if(n.dirty&&!n.pending)request(n)
 }
 async function connect(n){
  if(n.connecting||n.ws)return
@@ -133,6 +135,10 @@ export async function startCmsEvents(){
  await samples().createIndex({callKey:1,from:1,to:1})
  await samples().createIndex({created:1},{expireAfterSeconds:30*86400})
  await calls().createIndex({updated:1},{expireAfterSeconds:30*86400})
+ await calls().createIndex({callKey:1})
+ await db().collection('cms_cdr_legs').createIndex({callId:1,at:1})
+ await db().collection('cms_cdr_legs').createIndex({legId:1,at:1})
+ await db().collection('cms_cdr_legs').createIndex({created:1},{expireAfterSeconds:30*86400})
  started=true
  const tick=()=>void enqueue(async()=>{
   const now=Date.now()
@@ -150,12 +156,26 @@ export async function startCmsEvents(){
 export async function collectRecordingTimeline(job){
  if(!enabled||!validId(job.callId))return {intervals:[],participants:[],observedSeconds:0}
  const start=job.started?.getTime(),end=job.ended?.getTime()
- if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||job.recordingClock!=='cdr')return {intervals:[],participants:[],observedSeconds:0}
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||job.recordingClock!=='cdr'||job.recordingEndClock!=='cdr')return {intervals:[],participants:[],observedSeconds:0}
  const mapping=await calls().findOne({_id:job.callId})
- const rows=await samples().find({callKey:{$in:[...new Set([job.callId,mapping?.callKey].filter(Boolean))]},from:{$lt:new Date(end)},to:{$gt:new Date(start)}}).sort({from:1}).limit(100001).toArray()
- if(rows.length>100000)throw Error('Recording timeline exceeds limit')
  const offset=Number(process.env.CMS_EVENTS_OFFSET_MS||0)
  if(!Number.isFinite(offset)||Math.abs(offset)>60000)throw Error('Invalid CMS_EVENTS_OFFSET_MS')
+ const rows=await samples().find({callKey:{$in:[...new Set([job.callId,mapping?.callKey].filter(Boolean))]},from:{$lt:new Date(end-offset)},to:{$gt:new Date(start-offset)}}).sort({from:1}).limit(10001).toArray()
+ if(rows.length>10000)throw Error('Recording timeline exceeds limit')
  const {normalizeSamples}=await import('../utils/speakerTimeline.js')
  return normalizeSamples(rows,start,end,offset)
+}
+
+export async function collectCdrParticipants(job){
+ if(!enabled||!validId(job.callId)||job.recordingClock!=='cdr'||job.recordingEndClock!=='cdr')return []
+ const start=job.started.getTime(),end=job.ended.getTime()
+ const mapping=await calls().findOne({_id:job.callId})
+ const aliases=mapping?.callKey?await calls().find({callKey:mapping.callKey},{projection:{_id:1}}).limit(1000).toArray():[]
+ const ids=[...new Set([job.callId,...aliases.map(x=>x._id)])]
+ const legs=db().collection('cms_cdr_legs')
+ const linked=await legs.find({callId:{$in:ids},at:{$lte:job.ended}},{projection:{legId:1}}).limit(10001).toArray()
+ if(linked.length>10000)return []
+ const all=await legs.find({legId:{$in:[...new Set(linked.map(x=>x.legId))]}}).sort({at:1}).limit(20001).toArray()
+ if(all.length>20000)return []
+ return summarizeLegs(all,new Set(ids),start,end)
 }

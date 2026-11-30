@@ -36,3 +36,15 @@ test('timeline clips, merges and keeps gaps unknown',()=>{
  assert.equal(identifySpeaker({start:10,end:13},t.intervals),null)
  assert.equal(t.participants[0].activeSeconds,9)
 })
+
+import {normalizeLeg,summarizeLegs} from '../src/utils/cdrParticipants.js'
+test('CDR leg times and names are independent of speaker attribution',()=>{
+ const rows=[normalizeLeg({type:'callLegStart',time:'2026-01-01T00:00:00Z',callLeg:{id:'leg1',displayName:'Иван'}}),normalizeLeg({type:'callLegUpdate',time:'2026-01-01T00:00:02Z',callLeg:{id:'leg1',call:'call1',state:'connected'}}),normalizeLeg({type:'callLegEnd',time:'2026-01-01T00:00:10Z',callLeg:{id:'leg1'}})]
+ const start=Date.parse('2026-01-01T00:00:00Z')
+ assert.equal(summarizeLegs(rows,new Set(['call1']),start,start+20000)[0].confirmedSeconds,8)
+ assert.equal(normalizeLeg({type:'callLegStart',time:'invalid',callLeg:{id:'a'}}),null)
+})
+test('overlapping sources are discarded conservatively',()=>{
+ const p={participantId:'a',name:'A'},row=(a,b)=>({from:new Date(a),to:new Date(b),participants:[p],speaker:p})
+ assert.equal(normalizeSamples([row(0,10000),row(1000,2000),row(9000,12000)],0,15000).intervals.length,0)
+})

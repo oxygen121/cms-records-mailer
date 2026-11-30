@@ -27,14 +27,20 @@ export function renderTranscript(segments){
 
 export function normalizeSamples(rows,recordingStart,recordingEnd,offset=0){
  const intervals=[],participants=new Map()
- let observedSeconds=0,lastEnd=0
- for(const row of rows){
+ let observedSeconds=0
+ const sorted=rows.map(row=>({row,start:new Date(row.from).getTime(),end:new Date(row.to).getTime()})).filter(x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.end>x.start).sort((a,b)=>a.start-b.start)
+ const safe=[]
+ for(let i=0;i<sorted.length;){
+  let j=i+1,end=sorted[i].end
+  while(j<sorted.length&&sorted[j].start<end){end=Math.max(end,sorted[j].end);j++}
+  if(j===i+1)safe.push(sorted[i].row)
+  i=j
+ }
+ for(const row of safe){
   const start=Math.max(0,(new Date(row.from).getTime()+offset-recordingStart)/1000)
   const end=Math.min((recordingEnd-recordingStart)/1000,(new Date(row.to).getTime()+offset-recordingStart)/1000)
   if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)continue
-  // Overlapping node observations are ambiguous: retain no speaker for overlap.
-  if(start<lastEnd){const last=intervals.at(-1);if(last)last.name=null;continue}
-  lastEnd=end;observedSeconds+=end-start
+  observedSeconds+=end-start
   for(const p of row.participants||[]){
    if(!p.participantId)continue
    const item=participants.get(p.participantId)||{participantId:p.participantId,name:p.name,presentSeconds:0,activeSeconds:0}

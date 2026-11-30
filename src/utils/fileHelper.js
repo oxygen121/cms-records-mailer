@@ -49,7 +49,7 @@ export async function extractAudioChunks(filePath) {
   const chunksDir = await fsp.mkdtemp(path.join(AI_TMP_DIR, 'recording-'))
   try {
     await new Promise((resolve, reject) => {
-      const child = spawn('ffmpeg', ['-nostdin', '-v', 'error', '-i', filePath, '-map', '0:a:0', '-vn', '-acodec', 'pcm_s16le', '-ar', '16000', '-ac', '1', '-f', 'segment', '-segment_time', String(AI_CHUNK_DURATION_SEC), path.join(chunksDir, 'chunk_%03d.wav')], { stdio: 'ignore' })
+      const child = spawn('ffmpeg', ['-nostdin', '-v', 'error', '-i', filePath, '-map', '0:a:0', '-vn', '-acodec', 'pcm_s16le', '-ar', '16000', '-ac', '1', '-f', 'segment', '-segment_time', String(AI_CHUNK_DURATION_SEC), '-segment_list', path.join(chunksDir,'segments.csv'), '-segment_list_type','csv','-reset_timestamps','1', path.join(chunksDir, 'chunk_%03d.wav')], { stdio: 'ignore' })
       child.once('error', reject)
       child.once('close', code => code === 0 ? resolve() : reject(new Error('FFmpeg audio extraction failed: ' + code)))
     })
