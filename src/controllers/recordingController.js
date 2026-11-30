@@ -6,6 +6,7 @@ import { authorized,normalizeEmail,escapeRegex } from '../utils/recordingAccess.
 import { optimizedMedia } from '../services/faststart.js'
 import {excludedParticipant} from '../utils/participantIdentity.js'
 import {formatTimecode} from '../utils/speakerTimeline.js'
+import {participantLabels} from '../utils/speakerAttribution.js'
 import { makeDocx } from '../utils/docxExport.js'
 export {authorized}
 const signedIn=req=>Boolean(req.session?.user||req.session?.isAdmin)
@@ -23,7 +24,7 @@ export async function recordingPage(req,res,next){
  const entry=await entryFor(req,res);if(!entry)return
  entry.participants=(entry.participants||[]).filter(p=>!excludedParticipant(p))
  entry.cdrParticipants=(entry.cdrParticipants||[]).filter(p=>!excludedParticipant(p))
- res.render('recording',{entry,formatTimecode})
+ res.render('recording',{entry,formatTimecode,participantLabels:participantLabels(entry.participants,entry.speakerIntervals||[])})
 }
 export async function serveRecording(req,res,next){
  const entry=await entryFor(req,res);if(!entry)return

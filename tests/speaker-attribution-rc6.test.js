@@ -30,3 +30,12 @@ test('short observed speaker intervals are retained',()=>{
  assert.equal(r.intervals.length,1)
  assert.equal(identifySpeaker({start:1,end:1.5},r.intervals)?.participantId,'a')
 })
+
+test('long partially observed segments require higher coverage',()=>{
+ assert.equal(identifySpeaker({start:0,end:30},[{...a,start:0,end:20}]),null)
+})
+test('unobserved imported recordings retain original segment grouping',()=>{
+ const raw=[{start:0,end:4,text:'раз два',timedUnits:[{start:0,end:1,text:'раз'},{start:3,end:4,text:'два'}],timingExact:true}]
+ const out=attributeTranscript(raw,[])
+ assert.equal(out.segments.length,1);assert.equal(out.segments[0].text,'раз два')
+})

@@ -14,6 +14,7 @@ import {getAiSettings} from './aiSettingsStore.js'
 import {editTranscript} from './transcriptEditor.js'
 import {AiControlError,isControlledState} from '../utils/aiQueueControl.js'
 import {excludedParticipant} from '../utils/participantIdentity.js'
+import {attributeTranscript} from '../utils/speakerAttribution.js'
 
 const retryAt = attempts => new Date(Date.now()+Math.min(3600000,30000*2**attempts))
 const maxAttempts = 5
@@ -70,15 +71,15 @@ export async function startDurableWorkers(io) {
         chunks=await extractAudioChunks(file)
         if(!chunks)throw new Error('Audio extraction failed')
         const timeline=Array.isArray(row.speakerIntervals)?row.speakerIntervals.filter(p=>!excludedParticipant(p)):[]
-        const result=await transcribeDirectoryChunks(row.id,chunks,timeline,{cache,progress,settings})
+        const result=await transcribeDirectoryChunks(row.id,chunks,timeline,{cache,progress,settings,participants:row.participants||[]})
         segments=result.segments
         transcript=result.transcript
         await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments,rawTranscript:result.rawTranscript,rawTranscriptSegments:result.rawSegments,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3}})
       }else if(!([2,3].includes(row.transcriptFormatVersion))&&Array.isArray(row.transcriptSegments)&&row.transcriptSegments.length){
         const raw=row.rawTranscriptSegments||row.transcriptSegments
-        segments=normalizeTranscriptSegments(raw)
-        transcript=renderReadableTranscript(segments)
-        await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:segments,rawTranscript:row.rawTranscript||row.transcript||renderTranscript(raw),rawTranscriptSegments:raw,transcriptFormatVersion:2}})
+        const result=attributeTranscript(raw,row.speakerIntervals||[],row.participants||[])
+        segments=result.segments;transcript=result.transcript
+        await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:segments,rawTranscript:row.rawTranscript||row.transcript||renderTranscript(raw),rawTranscriptSegments:raw,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3}})
       }
       if(settings.edit&&segments.length){const editedTranscript=await editTranscript(segments,{cache,progress});await db.updateOne({_id:row._id},{$set:{editedTranscript}})}
       const summary=await generateMeetingSummary(row.name,transcript,{cache,progress})

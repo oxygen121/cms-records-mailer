@@ -8,7 +8,7 @@ import {parseRawWhisperSegments} from '../utils/transcriptNormalization.js'
 import {checkpointed,hash} from '../utils/aiCheckpoint.js'
 import logger from '../utils/logger.js'
 const CHUNK_DURATION_SEC=Number(process.env.AI_CHUNK_DURATION_SEC)||180
-export async function transcribeDirectoryChunks(recId,chunksDir,intervals=[],{cache,progress=async()=>{},settings}={}){
+export async function transcribeDirectoryChunks(recId,chunksDir,intervals=[],{cache,progress=async()=>{},settings,participants=[]}={}){
  const files=(await fs.readdir(chunksDir)).filter(f=>/^chunk_\d+\.wav$/.test(f)).sort((a,b)=>Number(a.match(/\d+/)[0])-Number(b.match(/\d+/)[0]))
  if(!files.length)throw Error('No audio chunks found')
  const offsets=new Map()
@@ -26,6 +26,6 @@ export async function transcribeDirectoryChunks(recId,chunksDir,intervals=[],{ca
   await progress('whisper',i+1,files.length)
  }
  if(!rawSegments.length)throw Error('Transcribed text is empty')
- const attributed=attributeTranscript(rawSegments,intervals)
+ const attributed=attributeTranscript(rawSegments,intervals,participants)
  return {rawSegments,rawTranscript:renderTranscript(rawSegments),...attributed}
 }

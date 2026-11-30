@@ -22,6 +22,6 @@ export function timedTextUnits(segment,source,offset){
  const compact=s=>s.replace(/\s+/gu,' ').trim()
  if(compact(units.map(u=>u.text).join(''))!==compact(segment.text))return []
  const result=units.filter(u=>u.text.trim()).map(u=>({...u,text:u.text.trim()}))
- if(result.some(u=>u.end<=u.start||u.start<segment.start||u.end>segment.end))return []
+ if(result.some((u,i)=>u.end<=u.start||u.start<segment.start||u.end>segment.end||(i>0&&u.start<result[i-1].end-0.15)))return []
  return result
 }

@@ -1,14 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 import {identifySpeaker} from './speakerTimeline.js'
 import {normalizeTranscriptSegments,renderReadableTranscript} from './transcriptNormalization.js'
-export function attributeTranscript(raw,intervals){
+// Distinguish same-name connections without inventing personal identities.
+export function participantLabels(participants=[],intervals=[]){
+ const names=new Map()
+ for(const p of [...participants,...intervals]){
+  if(!p?.participantId||!p.name)continue
+  const ids=names.get(p.name)||new Set();ids.add(p.participantId);names.set(p.name,ids)
+ }
+ const labels=new Map()
+ for(const [name,ids] of names){
+  const sorted=[...ids].sort()
+  sorted.forEach((id,i)=>labels.set(id,sorted.length>1?name+' (подключение '+(i+1)+')':name))
+ }
+ return labels
+}
+export function attributeTranscript(raw,intervals,participants=[]){
+ const labels=participantLabels(participants,intervals)
  const atoms=[]
  for(const s of raw||[]){
   if(!s.text?.trim())continue
-  const units=Array.isArray(s.timedUnits)&&s.timedUnits.length?s.timedUnits:[s]
+  const units=intervals.length&&Array.isArray(s.timedUnits)&&s.timedUnits.length?s.timedUnits:[s]
   for(let i=0;i<units.length;i++){
    const u=units[i]
-   atoms.push({...u,joinPrevious:i===0&&Boolean(s.joinPrevious),timingExact:s.timingExact,speaker:identifySpeaker({...u,timingExact:s.timingExact},intervals)})
+   const speaker=identifySpeaker({...u,timingExact:s.timingExact},intervals)
+   atoms.push({...u,joinPrevious:i===0&&Boolean(s.joinPrevious),timingExact:s.timingExact,speaker:speaker?{...speaker,label:labels.get(speaker.participantId)||speaker.name}:null})
   }
  }
  const segments=normalizeTranscriptSegments(atoms,{maxSeconds:30,maxChars:420,maxGap:1.5})

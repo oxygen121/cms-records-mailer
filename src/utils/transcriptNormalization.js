@@ -59,5 +59,5 @@ export function normalizeTranscriptSegments(segments,{maxSeconds=30,maxChars=420
  return result
 }
 export function renderReadableTranscript(segments){
- return segments.map(s=>'['+formatTimecode(s.start)+'] '+(s.speaker?s.speaker.name+' (CMS, приблизительно): ':'')+s.text).join('\n\n')
+ return segments.map(s=>'['+formatTimecode(s.start)+'] '+(s.speaker?(s.speaker.label||s.speaker.name)+' (CMS, приблизительно): ':'')+s.text).join('\n\n')
 }

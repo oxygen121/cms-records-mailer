@@ -27,7 +27,8 @@ export function identifySpeaker(segment,intervals){
  for(const [a,b] of g.ranges.sort((a,b)=>a[0]-b[0])){
   covered+=Math.max(0,b-Math.max(a,last));last=Math.max(last,b)
  }
- if(covered/(end-start)<0.6||covered<Math.min(0.35,end-start))return null
+ const required=end-start>8?0.9:0.6
+ if(covered/(end-start)<required||covered<Math.min(0.35,end-start))return null
  return {participantId,name:g.name}
 }
 export function formatTimecode(seconds){
