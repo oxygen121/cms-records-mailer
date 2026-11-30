@@ -1,11 +1,12 @@
-# CMS Records 1.1.0-rc.6
+# CMS Records 1.1.0-rc.7
 
-Includes RC4 UI and RC5 email redesign (RC5 publication was blocked by the Eta template path; fixed here).
+Media delivery and local cache release, includes RC6.
 
-- Explicit Whisper token_timestamps=true. Preserve validated timed text units from verbose_json, reconstruct subword tokens only when they match original text. Invalid timing falls back to original segment; no fabricated timestamps.
-- CMS speaker matching uses union of observed intervals: minimum 60% overlap for units up to 8 seconds, 90% for longer segments; reject competing speakers, missing times and explicitly inexact chunk offsets. Short observations retained without old fixed one-second trimming. This remains approximate CMS activity, not voice identification.
-- Separate text at speaker changes, distinguish different same-name connections, display unknown speaker in CMS recordings, show share of attributed text units (not accuracy or talk time).
-- Admin action to reattribute saved raw segments without ASR, LLM or mail; uses retained roster observations when available. Previous summary marked stale if text changes; repeat AI without full ASR to regenerate. Existing records without token-level timing may require full re-recognition. Original raw segments retained.
-- Imported recordings without CMS observations remain anonymous. No GPU or model changes.
-- Fix email layout path for Eta. Unit and Docker smoke coverage includes reattribution, unauthorized access, mail guard and template rendering.
-- Real CMS/Whisper timestamp alignment, VAD and speaker accuracy on target recordings require validation.
+- Shared Range-capable media sender for authenticated and guest routes: expected disconnects are counted without Express stack traces; real filesystem/transfer errors remain visible.
+- Detect fragmented MP4 and late-moov MP4; skip ordinary fast-start MP4. Single asynchronous FFmpeg stream-copy remux, no transcoding or original modifications. New CDR recordings enqueue after archive persistence; old recordings enqueue on opening their page.
+- Bounded managed cache (30 GiB default), disk reserve (20 GiB default), LRU eviction and periodic maintenance, temporary output validation, source-change checks, atomic publication, active leases and five-minute recent-use protection.
+- Explicit playback variant URL prevents mixing original and optimized byte ranges. Existing player keeps original until page reload; evicted/changed variant returns 410 and requires page reload. Downloads and guest direct links remain original.
+- Admin diagnostics: Range/206, completed/aborted/errors, server header timing, cache capacity and activity, safe clear of unused managed files. Counters reset on restart.
+- FASTSTART_ENABLED remains opt-in for existing installations; set true to enable. MEDIA_DEBUG optional; no URL/token logged by media sender. One worker, in-memory queue; unfinished jobs can be requested again on viewing after restart. Managed cache only; unrelated files not removed. Free-space monitoring is best-effort, not a filesystem quota.
+- Automated tests: MP4 detection, error classification, real FFmpeg fixture and Range responses, original download, variant stability and admin cache clear.
+- No change to NFS permissions, Mongo schema, AI models, SMTP or CMS settings. Browser playback improvement still requires real A/B validation.

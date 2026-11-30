@@ -11,9 +11,11 @@ cleanup() {
   exit "$result"
 }
 trap cleanup EXIT
-mkdir -p "$tmp/spaces" certs
+mkdir -p "$tmp/spaces/11111111-1111-1111-1111-111111111111" certs
+chmod 755 "$tmp/spaces/11111111-1111-1111-1111-111111111111"
 chmod 755 "$tmp" "$tmp/spaces"
 cp .env.example .env
+sed -i -e 's|^FASTSTART_ENABLED=.*|FASTSTART_ENABLED=true|' -e 's|^FASTSTART_CACHE_MAX_GB=.*|FASTSTART_CACHE_MAX_GB=0.25|' -e 's|^FASTSTART_MIN_FREE_GB=.*|FASTSTART_MIN_FREE_GB=0.01|' .env
 sed -i \
   -e "s|^NFS_SPACES_PATH=.*|NFS_SPACES_PATH=$tmp/spaces|" \
   -e 's|^CDR_BIND_IP=.*|CDR_BIND_IP=127.0.0.1|' \
@@ -32,7 +34,7 @@ base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.1.0-rc.6' "$tmp/login.html"
+grep -q 'class="version-label">v1.1.0-rc.7' "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
@@ -41,7 +43,7 @@ for page in / /archive /audit /my-recordings /operations/queues /operations/diag
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.1.0-rc.6' "$tmp/page.html"
+  grep -q 'class="version-label">v1.1.0-rc.7' "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
@@ -72,6 +74,42 @@ grep -q 'Иван (подключение 2)' "$tmp/speakers.html"
 grep -q '100% фрагментов' "$tmp/speakers.html"
 grep -q 'Атрибуция обновлена после генерации протокола' "$tmp/speakers.html"
 test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'kind=aiMail' "$base/operations/queues/ci-speakers/retry")" = 409
+# Actual FFmpeg fixture on read-only recording bind; generate to host via stdout.
+fixture="$tmp/spaces/11111111-1111-1111-1111-111111111111/sample.mp4"
+docker compose exec -T app ffmpeg -nostdin -v error -f lavfi -i 'testsrc2=size=160x90:rate=15' -f lavfi -i 'sine=frequency=440:sample_rate=48000' -t 3 -c:v libx264 -pix_fmt yuv420p -g 15 -c:a aac -movflags +empty_moov+frag_keyframe -f mp4 pipe:1 > "$fixture"
+chmod 644 "$fixture"
+docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
+db.history.insertOne({id:'ci-media',name:'CI media',coSpaceId:'11111111-1111-1111-1111-111111111111',fileName:'sample.mp4',timestamp:new Date(),aiStatus:'skipped',mailStatus:'skipped'})
+JS
+media="$base/recordings/ci-media/media"
+curl -ksSf -b "$tmp/cookies" -H 'Range: bytes=0-31' -D "$tmp/range.h" "$media" > "$tmp/range.bin"
+grep -qi '^HTTP/.* 206' "$tmp/range.h"
+grep -qi '^Content-Range: bytes 0-31/' "$tmp/range.h"
+test "$(wc -c < "$tmp/range.bin")" = 32
+cmp "$tmp/range.bin" <(head -c 32 "$fixture")
+test "$(curl -ksS -b "$tmp/cookies" -H 'Range: bytes=999999999-' -o /dev/null -w '%{http_code}' "$media")" = 416
+# Sparse old managed entry must be evicted to make room; unrelated file must survive.
+docker compose exec -T app sh -c 'truncate -s 240M /app/optimized/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp4; touch /app/optimized/keep-test.txt'
+for i in $(seq 1 30);do
+ curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-media" > "$tmp/media.html"
+ if grep -q '?variant=v2-' "$tmp/media.html";then break;fi
+ sleep 1
+done
+variant="$(grep -oE 'variant=v2-[a-f0-9]{64}\.[a-f0-9]{24}' "$tmp/media.html" | head -1)"
+test -n "$variant"
+docker compose exec -T app sh -c 'test ! -e /app/optimized/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp4 && test -f /app/optimized/keep-test.txt'
+curl -ksSf -b "$tmp/cookies" -H 'Range: bytes=0-31' -D "$tmp/optimized.h" "$media?$variant" > "$tmp/optimized.bin"
+grep -qi '^HTTP/.* 206' "$tmp/optimized.h"
+test "$(wc -c < "$tmp/optimized.bin")" = 32
+curl -ksSf -b "$tmp/cookies" -H 'Range: bytes=32-63' -D "$tmp/optimized2.h" "$media?$variant" > "$tmp/optimized2.bin"
+grep -qi '^HTTP/.* 206' "$tmp/optimized2.h"
+test "$(grep -i '^ETag:' "$tmp/optimized.h")" = "$(grep -i '^ETag:' "$tmp/optimized2.h")"
+curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-media?download=1" > "$tmp/download.mp4"
+cmp "$tmp/download.mp4" "$fixture"
+test "$(curl -ksS -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base/operations/diagnostics/media-cache/clear")" = 403
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base/operations/diagnostics/media-cache/clear")" = 303
+test "$(curl -ksS -b "$tmp/cookies" -H 'Range: bytes=0-31' -o /dev/null -w '%{http_code}' "$media?$variant")" = 206
+echo 'Media Range, remux, cache eviction and original download OK'
 # Test real HTTP client against a local mock, not production AI or audio.
 docker compose exec -T app node --input-type=module - <<'JS'
 import assert from 'node:assert/strict'

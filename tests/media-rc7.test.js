@@ -22,3 +22,5 @@ test('disconnect classification never suppresses NFS errors',()=>{
  assert.equal(clientDisconnected({code:'EIO'},{aborted:true},{destroyed:true}),false)
  assert.equal(clientDisconnected({code:'ENOENT'},{},{destroyed:true}),false)
 })
+
+test('filesystem EPIPE is not treated as a client disconnect',()=>assert.equal(clientDisconnected({code:'EPIPE',syscall:'read',path:'/mnt/file'},{},{destroyed:true}),false))

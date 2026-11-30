@@ -20,6 +20,7 @@ const safeCode=e=>String(e?.code||e?.name||'Error').replace(/[^a-zA-Z0-9_-]/g,''
 const lock=fn=>{const p=serial.then(fn);serial=p.catch(()=>{});return p}
 const keyFor=(file,stat)=>'v2-'+createHash('sha256').update(JSON.stringify([file,stat.size,stat.mtimeMs])).digest('hex')
 const targetFor=key=>path.join(root,key+'.mp4')
+const variantFor=(key,s)=>key+'.'+createHash('sha256').update(JSON.stringify([s.size,s.mtimeMs,s.ino,s.ctimeMs])).digest('hex').slice(0,24)
 async function init(){
  if(initialized)return
  await fs.mkdir(root,{recursive:true})
@@ -32,7 +33,7 @@ async function scan(){
  for(const n of await fs.readdir(root)){
   if(!managed.test(n))continue
   const p=path.join(root,n)
-  try{const s=await fs.lstat(p);if(s.isFile())rows.push({p,size:s.size,at:Math.max(s.mtimeMs,recent.get(p)||0)})}catch(e){if(e.code!=='ENOENT')throw e}
+  try{const s=await fs.lstat(p);if(s.isFile())rows.push({p,size:s.size,at:Math.max(s.mtimeMs,s.atimeMs,recent.get(p)||0)})}catch(e){if(e.code!=='ENOENT')throw e}
  }
  return rows.sort((a,b)=>a.at-b.at)
 }
@@ -122,7 +123,7 @@ export async function playbackVariant(file){
   const result=await lock(async()=>{
    await init()
    const p=await cached(key)
-   if(p){touch(p);const now=new Date();await fs.utimes(p,now,now).catch(()=>{});return {state:'ready',key}}
+   if(p){touch(p);return {state:'ready',key:variantFor(key,await fs.stat(p))}}
    await enqueue(file,s,key)
    return {state:active===key?'processing':pending.has(key)?'queued':decision(key)||'original',key:null}
   })
@@ -131,15 +132,16 @@ export async function playbackVariant(file){
 }
 // Explicit variant keeps all HTTP ranges on the same representation. Never
 // silently return original bytes for an optimized URL after cache eviction.
-export async function acquireVariant(file,key){
- if(!enabled()||typeof key!=='string'||!/^v2-[a-f0-9]{64}$/.test(key))return null
- const s=await fs.stat(file)
+export async function acquireVariant(file,variant){
+ if(!enabled()||typeof variant!=='string'||!/^v2-[a-f0-9]{64}\.[a-f0-9]{24}$/.test(variant))return null
+ const key=variant.split('.')[0],s=await fs.stat(file)
  if(key!==keyFor(file,s))return null
  return lock(async()=>{
   await init()
   const p=await cached(key)
   if(!p){counters.misses++;await enqueue(file,s,key);kick();return null}
-  counters.hits++;touch(p);const now=new Date();await fs.utimes(p,now,now).catch(()=>{});leases.set(p,(leases.get(p)||0)+1)
+  if(variant!==variantFor(key,await fs.stat(p)))return null
+  counters.hits++;touch(p);leases.set(p,(leases.get(p)||0)+1)
   let released=false
   return {file:p,release(){if(released)return;released=true;const n=(leases.get(p)||1)-1;if(n)leases.set(p,n);else leases.delete(p);touch(p)}}
  })
@@ -158,4 +160,10 @@ export async function clearCache(){
   for(const row of await scan()){if(pinned(row.p)){skipped++;continue}await remove(row);removed++}
   return {removed,skipped}
  })
+}
+
+export function startMediaMaintenance(){
+ if(!enabled())return
+ const tick=()=>{if(active)return;void lock(async()=>{if(active)return;await init();await makeRoom(0)}).catch(e=>console.warn('Media cache maintenance: '+safeCode(e)))}
+ tick();setInterval(tick,60000).unref()
 }

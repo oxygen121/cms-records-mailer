@@ -26,6 +26,7 @@ import logger from './src/utils/logger.js'
 import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
 import { startCmsEvents } from './src/services/cmsEvents.js'
 import { startDurableWorkers } from './src/services/durableWorkers.js'
+import {startMediaMaintenance} from './src/services/faststart.js'
 import { dbReady, isMongoAlive } from './src/utils/db.js'
 import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers, clearMediaCache } from './src/controllers/operationsController.js'
 import { changeGuest, guestMedia } from './src/controllers/guestController.js'
@@ -182,6 +183,7 @@ await dbReady
 await startCmsEvents()
 await startCdrWorker(global.io)
 await startDurableWorkers(global.io)
+startMediaMaintenance()
 startHealthCheck(global.io)
 startAiHealthCheck(global.io)
 
