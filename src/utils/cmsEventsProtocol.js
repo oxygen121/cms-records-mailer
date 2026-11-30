@@ -41,10 +41,10 @@ export function rosterSnapshot(roster,count){
  const list=[...roster.values()]
  // Incomplete initial snapshots and unknown activeSpeaker flags cannot establish a speaker.
  const complete=Number.isInteger(count)&&count===list.length&&list.every(p=>p.state&&typeof p.activeSpeaker==='boolean')
- const participants=list.filter(p=>p.state==='connected').map(p=>({participantId:p.participantId,name:p.name||p.uri||'Неизвестный участник'}))
+ const participants=list.filter(p=>p.state==='connected').map(p=>({participantId:p.participantId,name:p.name||p.uri||'Неизвестный участник',...(p.uri?{uri:p.uri}:{})}))
  const active=list.filter(p=>p.activeSpeaker===true)
  const p=complete&&active.length===1&&active[0].state==='connected'&&active[0].audioMuted!==true&&active[0].name?active[0]:null
- return {complete,participants,speaker:p?{participantId:p.participantId,name:p.name}:null}
+ return {complete,participants,speaker:p?{participantId:p.participantId,name:p.name,...(p.uri?{uri:p.uri}:{})}:null}
 }
 export function closedSample(previous,until,maxGap=20000){
  if(!previous||!previous.complete||!Number.isFinite(until)||until<=previous.at||until-previous.at>maxGap)return null

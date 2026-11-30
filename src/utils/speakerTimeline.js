@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import {excludedParticipant,identityKey} from './participantIdentity.js'
 export function parseWhisperSegments(data,offset=0){
  const segments=Array.isArray(data.segments)?data.segments.flatMap(s=>{
   const start=s.start,end=s.end,text=typeof s.text==='string'?s.text.trim():''
@@ -41,14 +42,20 @@ export function normalizeSamples(rows,recordingStart,recordingEnd,offset=0){
   const end=Math.min((recordingEnd-recordingStart)/1000,(new Date(row.to).getTime()+offset-recordingStart)/1000)
   if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)continue
   observedSeconds+=end-start
+  const seen=new Set()
+  const speakerRow=(row.participants||[]).find(p=>p.participantId===row.speaker?.participantId)
+  const speaker=speakerRow&&!excludedParticipant(speakerRow)&&!excludedParticipant(row.speaker)?{...row.speaker,...(speakerRow.uri?{uri:speakerRow.uri}:{})}:null
   for(const p of row.participants||[]){
-   if(!p.participantId)continue
-   const item=participants.get(p.participantId)||{participantId:p.participantId,name:p.name,presentSeconds:0,activeSeconds:0}
-   item.name=p.name||item.name;item.presentSeconds+=end-start
-   if(row.speaker?.participantId===p.participantId)item.activeSeconds+=end-start
-   participants.set(p.participantId,item)
+   if(!p.participantId||excludedParticipant(p))continue
+   const key=identityKey(p)
+   const item=participants.get(key)||{participantId:key,name:p.name,presentSeconds:0,activeSeconds:0,connectionIds:[]}
+   if(p.uri)item.uri=p.uri
+   if(!item.connectionIds.includes(p.participantId))item.connectionIds.push(p.participantId)
+   item.name=p.name||item.name
+   if(!seen.has(key)){item.presentSeconds+=end-start;if(speaker&&identityKey(speaker)===key)item.activeSeconds+=end-start;seen.add(key)}
+   participants.set(key,item)
   }
-  const p=row.speaker
+  const p=speaker?{participantId:identityKey(speaker),name:speaker.name}:null
   const prev=intervals.at(-1)
   if(prev&&prev.end===start&&prev.participantId===(p?.participantId||null)&&prev.name===(p?.name||null))prev.end=end
   else intervals.push({start,end,participantId:p?.participantId||null,name:p?.name||null})

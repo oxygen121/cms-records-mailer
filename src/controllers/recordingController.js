@@ -4,6 +4,8 @@ import { oidcEnabled } from '../services/oidc.js'
 import { resolveMedia } from '../cdrProcessor.js'
 import { authorized,normalizeEmail,escapeRegex } from '../utils/recordingAccess.js'
 import { optimizedMedia } from '../services/faststart.js'
+import {excludedParticipant} from '../utils/participantIdentity.js'
+import {formatTimecode} from '../utils/speakerTimeline.js'
 import { makeDocx } from '../utils/docxExport.js'
 export {authorized}
 const signedIn=req=>Boolean(req.session?.user||req.session?.isAdmin)
@@ -19,7 +21,9 @@ async function entryFor(req,res){
 export async function recordingPage(req,res,next){
  if(req.query.download==='1')return serveRecording(req,res,next)
  const entry=await entryFor(req,res);if(!entry)return
- res.render('recording',{entry})
+ entry.participants=(entry.participants||[]).filter(p=>!excludedParticipant(p))
+ entry.cdrParticipants=(entry.cdrParticipants||[]).filter(p=>!excludedParticipant(p))
+ res.render('recording',{entry,formatTimecode})
 }
 export async function serveRecording(req,res,next){
  const entry=await entryFor(req,res);if(!entry)return

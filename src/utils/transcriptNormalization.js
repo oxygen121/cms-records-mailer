@@ -43,8 +43,9 @@ export function normalizeTranscriptSegments(segments,{maxSeconds=30,maxChars=420
   const gap=previous&&Number.isFinite(previous.end)?s.start-previous.end:Infinity
   const same=previous&&speakerKey(previous)===speakerKey(s)
   const contiguous=gap>=-0.25&&gap<=maxGap
+  const shortContinuation=current&&part.split(/\s+/).length<=3&&gap<=0.35&&!/[?!…]$/.test(current.text)
   const join=Boolean(s.joinPrevious&&same&&contiguous&&gap<=0.5&&/\p{L}$/u.test(current?.text||'')&&/^\p{Ll}/u.test(part))
-  const merge=current&&same&&contiguous&&Number.isFinite(s.end)&&(join||(!sentenceEnd(current.text)&&s.end-current.start<=maxSeconds&&current.text.length+part.length+1<=maxChars))
+  const merge=current&&same&&contiguous&&Number.isFinite(s.end)&&(join||((!sentenceEnd(current.text)||shortContinuation)&&s.end-current.start<=maxSeconds&&current.text.length+part.length+1<=maxChars))
   if(merge){
    current.text=spacing(current.text+(join?'':' ')+part)
    current.end=Math.max(current.end,s.end)

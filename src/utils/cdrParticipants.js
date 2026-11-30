@@ -1,5 +1,6 @@
 // Cisco CDR 3.11+ sections 4.3–4.5.
 import {createHash} from 'node:crypto'
+import {excludedParticipant} from './participantIdentity.js'
 import {validId} from './cmsEventsProtocol.js'
 const clean=v=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,250):''
 export function normalizeLeg(record){
@@ -38,7 +39,7 @@ export function summarizeLegs(events,callIds,start,end){
    if(e.type==='callLegEnd'){flush(at);connected=null}
   }
   if(from!==null&&connected!==null&&callIds.has(callId)&&Math.max(start,from,connected)<end)seen=true
-  if(seen)out.push({legId,name:name||uri||'Неизвестный участник',confirmedSeconds:seconds,open:connected!==null})
+  if(seen&&!excludedParticipant({name,uri}))out.push({legId,name:name||uri||'Неизвестный участник',...(uri?{uri}:{}),confirmedSeconds:seconds,open:connected!==null})
  }
  return out
 }
