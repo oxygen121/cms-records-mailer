@@ -33,7 +33,7 @@ export async function controlAiJob(req,res){
   if(!result.matchedCount)result=await db.updateOne({id,...liveFilter,aiStatus:{$in:state==='paused'?['pending']:['pending','paused','failed']}},{$set:{aiStatus:state},$unset:{aiNext:'',aiControl:''}})
  }else if(action==='resume'){
   if(process.env.AI_ENABLED!=='true')return res.sendStatus(409)
-  result=await db.updateOne({id,...liveFilter,aiStatus:{$in:['paused','cancelled']},aiControl:{$exists:false}},{$set:{aiStatus:'pending',aiAttempts:0,aiNext:new Date()},$unset:{aiStatusError:''}})
+  result=await db.updateOne({id,...liveFilter,videoDeletedAt:{$exists:false},aiDeletedAt:{$exists:false},aiStatus:{$in:['paused','cancelled']},aiControl:{$exists:false}},{$set:{aiStatus:'pending',aiAttempts:0,aiNext:new Date()},$unset:{aiStatusError:''}})
  }else if(action==='priority'){
   result=await db.updateOne({id,...liveFilter,aiStatus:'pending'},{$set:{aiPriority:Date.now(),aiNext:new Date()}})
  }else return res.sendStatus(400)

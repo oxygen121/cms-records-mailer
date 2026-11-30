@@ -7,6 +7,7 @@ export function validatePolicy(body){
   if(typeof body[k]!=='string'||!/^\d{1,5}$/.test(body[k]))throw Error('Срок хранения: целое число от 0 до 36500')
   const n=Number(body[k]);if(n>36500)throw Error('Срок хранения: максимум 36500 дней');p[k]=n
  }
+ if(p.checkpointDays>24855||p.eventDays>24855)throw Error('Служебные TTL: максимум 24855 дней')
  if(!p.checkpointDays||!p.eventDays)throw Error('Для служебных событий и checkpoints требуется ненулевой срок')
  return p
 }

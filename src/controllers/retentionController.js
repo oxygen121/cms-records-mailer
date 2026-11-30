@@ -1,6 +1,6 @@
 import {getHistoryCollection,mongoClient,getLatestHistory} from '../utils/db.js'
 import {validatePolicy,liveFilter} from '../utils/retentionPolicy.js'
-import {retentionPolicy,saveRetention,syncServiceTtl} from '../services/retentionSettings.js'
+import {saveRetention,syncServiceTtl} from '../services/retentionSettings.js'
 import {retentionOverview,requestRemoval,recoverRemoval,retentionTick} from '../services/retention.js'
 const admin=(req,res)=>{if(req.session?.isAdmin)return true;res.sendStatus(403);return false}
 const actor=req=>req.session.user?.email||'local-admin'

@@ -6,6 +6,7 @@ import {blockRecording,unblockRecording} from '../utils/recordingUse.js'
 import {purgeRecordingCache} from './faststart.js'
 import {randomUUID} from 'node:crypto'
 import logger from '../utils/logger.js'
+import fs from 'node:fs/promises'
 const db=()=>mongoClient.db(),history=()=>getHistoryCollection()
 export const physicalEnabled=()=>process.env.RETENTION_PHYSICAL_DELETE==='true'
 const root=()=>process.env.RECORDER_STORAGE_PATH||'/mnt/records/spaces/'
@@ -102,7 +103,8 @@ export async function retentionOverview(){
  const jobs=await history().find({'retentionJob':{$exists:true}},{projection:{id:1,name:1,retentionJob:1}}).limit(100).toArray()
  const collections=await Promise.all(['history','ai_checkpoints','cms_roster_samples','cms_cdr_legs','cms_call_map','recording_events','audit_log','retention_audit'].map(async name=>{try{const s=await db().command({collStats:name});return {name,count:s.count,bytes:s.size}}catch{return {name,count:0,bytes:0}}}))
  const audits=await db().collection('retention_audit').find({}).sort({timestamp:-1}).limit(50).toArray()
- return {policy:p,totals:rows||{records:0,locked:0,video:0,bytes:0,jobs:0},candidates,jobs,collections,audits,physical:physicalEnabled()}
+ let storage=null;try{const s=await fs.statfs(root());storage={total:s.blocks*s.bsize,free:s.bavail*s.bsize}}catch{}
+ return {storage,policy:p,totals:rows||{records:0,locked:0,video:0,bytes:0,jobs:0},candidates,jobs,collections,audits,physical:physicalEnabled()}
 }
 export async function startRetention(io){
  await syncServiceTtl().catch(e=>logger.error('Retention TTL: '+(e.code||e.name)))

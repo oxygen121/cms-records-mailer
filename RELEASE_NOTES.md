@@ -1,12 +1,11 @@
-# CMS Records 1.1.0-rc.7
+# CMS Records 1.1.0-rc.8
 
-Media delivery and local cache release, includes RC6.
+Retention and deletion, includes RC7.
 
-- Shared Range-capable media sender for authenticated and guest routes: expected disconnects are counted without Express stack traces; real filesystem/transfer errors remain visible.
-- Detect fragmented MP4 and late-moov MP4; skip ordinary fast-start MP4. Single asynchronous FFmpeg stream-copy remux, no transcoding or original modifications. New CDR recordings enqueue after archive persistence; old recordings enqueue on opening their page.
-- Bounded managed cache (30 GiB default), disk reserve (20 GiB default), LRU eviction and periodic maintenance, temporary output validation, source-change checks, atomic publication, active leases and five-minute recent-use protection.
-- Explicit playback variant URL prevents mixing original and optimized byte ranges. Existing player keeps original until page reload; evicted/changed variant returns 410 and requires page reload. Downloads and guest direct links remain original.
-- Admin diagnostics: Range/206, completed/aborted/errors, server header timing, cache capacity and activity, safe clear of unused managed files. Counters reset on restart.
-- FASTSTART_ENABLED remains opt-in for existing installations; set true to enable. MEDIA_DEBUG optional; no URL/token logged by media sender. One worker, in-memory queue; unfinished jobs can be requested again on viewing after restart. Managed cache only; unrelated files not removed. Free-space monitoring is best-effort, not a filesystem quota.
-- Automated tests: MP4 detection, error classification, real FFmpeg fixture and Range responses, original download, variant stability and admin cache clear.
-- No change to NFS permissions, Mongo schema, AI models, SMTP or CMS settings. Browser playback improvement still requires real A/B validation.
+- Admin retention settings persisted in MongoDB. Defaults: automatic cleanup disabled, new records protected, video 90 days, AI and archive 365 days, checkpoints/CMS raw events 30 days, audit 180 days. Existing locks preserved. TTL for raw events and checkpoints remains independent (positive days only).
+- Independent video and AI deletion; archive metadata expires only once both are deleted. Manual single/bulk delete and bulk protection, confirmation, preview up to 100 eligible records, storage and Mongo collection stats, queue/recovery and retention audit.
+- Main app retains read-only NFS. Physical deletion opt-in via compose.retention.yaml and a separately mounted writable export; one worker, path/fingerprint checks, no directory deletion, fail closed on changed or missing file. Same DB credentials as app; isolate service/network and provide least necessary NAS rights.
+- Active HTTP transfers, remux and nonterminal mail/AI jobs prevent deletion; locks required to be explicitly removed. Legacy direct file URLs now require a live archive row and redirect to protected media.
+- Tagged new AI checkpoints are deleted per recording; legacy untagged checkpoints expire by TTL. Shared CMS raw events and existing audit/backup/email copies are not erased with a recording. Minimal tombstone prevents duplicate CDR/import resurrection. Current-generation/legacy matching cache copies removed; older unrelated cache generations expire by LRU.
+- Automatic cleanup applies to previously recorded unlocked records once enabled. Queued physical jobs continue even after disabling automatic cleanup; cancel pending jobs separately. No live NAS deletion during upgrade.
+- Single app and one retention worker supported; in-flight external clients/backup copies cannot be revoked. Failed uncertain physical jobs need operator review. No tests against production NAS.

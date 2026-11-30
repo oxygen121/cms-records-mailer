@@ -17,7 +17,7 @@ const host = process.env.MONGO_HOST || '127.0.0.1'
 const port = process.env.MONGO_PORT || '27017'
 const dbName = process.env.MONGO_DB_NAME || 'cms_recorder'
 
-const RETENTION_DAYS = 0
+const RETENTION_DAYS = 0 // legacy numeric field; UI uses retentionLabel
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 // Build MongoDB connection URI with optional authentication source
