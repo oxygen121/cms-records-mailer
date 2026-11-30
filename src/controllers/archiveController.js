@@ -10,6 +10,7 @@ import { getPaginatedHistory, getLatestHistory } from '../utils/db.js'
 import { sendRecordingEmail } from '../services/mailer.js'
 import { recordingsCache } from '../cdrProcessor.js'
 import * as healthService from '../services/healthCheck.js'
+import {renderCmsTopology} from '../../public/js/cmsTopologyView.js'
 import logger from '../utils/logger.js'
 import {liveFilter} from '../utils/retentionPolicy.js'
 
@@ -30,6 +31,7 @@ export async function renderDashboard(req, res) {
       recordings: Array.from(recordingsCache.entries()),
       history: latestHistory,
       servers: currentServers,
+      cmsHtml:renderCmsTopology(currentServers,{mongo:true}),
       config: { baseUrl: firstServerUrl },
     })
   } catch (err) {

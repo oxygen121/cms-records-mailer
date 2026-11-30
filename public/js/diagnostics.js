@@ -24,3 +24,23 @@ document.getElementById('smtp-check')?.addEventListener('click',async e=>{const 
  }
  if(form){form.addEventListener('submit',e=>{e.preventDefault();void refresh()});document.getElementById('logs-level').addEventListener('change',refresh);document.getElementById('logs-limit').addEventListener('change',refresh);void refresh();setInterval(()=>{if(auto.checked&&!document.hidden)void refresh()},10000)}
 }
+
+{
+ const target=document.getElementById('cms-diagnostics-content'),button=document.getElementById('cms-refresh'),state=document.getElementById('cms-refresh-state')
+ if(target&&button&&state){
+  let loading=false
+  async function refresh(){
+   if(loading)return
+   loading=true;button.disabled=true
+   try{
+    const [response,module]=await Promise.all([fetch('/operations/diagnostics/cms',{cache:'no-store'}),import('./cmsTopologyView.js')])
+    if(!response.ok)throw Error('HTTP '+response.status)
+    const data=await response.json()
+    target.innerHTML=module.renderCmsTopology(data.servers)
+    state.textContent='Получено: '+new Date(data.updated).toLocaleTimeString('ru-RU')+' · опрос CMS каждые 30 сек.'
+   }catch{state.textContent='Не удалось обновить. Показаны последние полученные данные.'}
+   finally{loading=false;button.disabled=false}
+  }
+  button.addEventListener('click',refresh);setInterval(()=>{if(!document.hidden)void refresh()},30000)
+ }
+}

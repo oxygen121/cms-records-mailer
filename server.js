@@ -33,7 +33,7 @@ import {startRetention} from './src/services/retention.js'
 import {diagnosticLogs} from './src/controllers/logController.js'
 import {retentionPage,updateRetention,deletionPage,deleteRecords,recoverJob,bulkProtection} from './src/controllers/retentionController.js'
 import { dbReady, isMongoAlive,getHistoryCollection } from './src/utils/db.js'
-import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers, clearMediaCache } from './src/controllers/operationsController.js'
+import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers, clearMediaCache, cmsDiagnostics } from './src/controllers/operationsController.js'
 import { changeGuest, guestMedia } from './src/controllers/guestController.js'
 import webRoutes from './src/routes/webRoutes.js'
 import { beginOidc, finishOidc, oidcEnabled } from './src/services/oidc.js'
@@ -129,6 +129,7 @@ app.post('/operations/queues/:id/reattribute', reattributeSpeakers)
 app.get('/operations/ai-settings', aiSettingsPage)
 app.post('/operations/ai-settings', updateAiSettings)
 app.get('/operations/diagnostics', diagnosticsPage)
+app.get('/operations/diagnostics/cms', cmsDiagnostics)
 app.get('/operations/diagnostics/logs', diagnosticLogs)
 app.post('/operations/diagnostics/smtp', checkSmtp)
 app.post('/operations/diagnostics/test-mail', testMail)

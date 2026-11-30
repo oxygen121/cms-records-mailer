@@ -13,7 +13,7 @@ export function httpsOrigin(value,port){
   const s=String(value||'').trim();if(!s)return null
   const u=new URL(s.includes('://')?s:'https://'+(isIP(s)===6?'['+s+']':s))
   if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash)return null
-  if(!s.includes('://')&&port&&!u.port)u.port=String(port)
+  if(port&&!u.port&&!/\]:\d+$|:\d+$/.test(s.replace(/\/$/,'')))u.port=String(port)
   return u.origin
  }catch{return null}
 }
