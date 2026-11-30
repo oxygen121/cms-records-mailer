@@ -10,6 +10,10 @@ import logger from '../utils/logger.js'
 import {checkpointId} from '../utils/aiCheckpoint.js'
 import {normalizeTranscriptSegments,renderReadableTranscript} from '../utils/transcriptNormalization.js'
 import {renderTranscript} from '../utils/speakerTimeline.js'
+import {getAiSettings} from './aiSettingsStore.js'
+import {editTranscript} from './transcriptEditor.js'
+import {AiControlError,isControlledState} from '../utils/aiQueueControl.js'
+import {excludedParticipant} from '../utils/participantIdentity.js'
 
 const retryAt = attempts => new Date(Date.now()+Math.min(3600000,30000*2**attempts))
 const maxAttempts = 5
@@ -21,13 +25,19 @@ function worker(status,attempts,next,filter,run,success,io) {
     busy=true
     const db=getHistoryCollection()
     try {
-      const row=await db.findOneAndUpdate({[status]:'pending',...due(next),...filter},{$set:{[status]:'processing'},$inc:{[attempts]:1}},{sort:{timestamp:1},returnDocument:'after'})
+      const row=await db.findOneAndUpdate({[status]:'pending',...due(next),...filter},{$set:{[status]:'processing'},$inc:{[attempts]:1}},{sort:status==='aiStatus'?{aiPriority:-1,timestamp:1}:{timestamp:1},returnDocument:'after'})
       if(!row)return
       try {
         const fields=await run(row)
-        await db.updateOne({_id:row._id},{$set:{[status]:success,...fields},$unset:{[status+'Error']:'',[next]:''}})
+        const result=await db.updateOne({_id:row._id,...(status==='aiStatus'?{aiControl:{$exists:false}}:{})},{$set:{[status]:success,...fields},$unset:{[status+'Error']:'',[next]:''}})
+        if(status==='aiStatus'&&!result.matchedCount){const current=await db.findOne({_id:row._id},{projection:{aiControl:1}});throw new AiControlError(current?.aiControl||'cancelled')}
       } catch(err) {
-        await db.updateOne({_id:row._id},{$set:{[status]:row[attempts]>=maxAttempts?'failed':'pending',[status+'Error']:err.message,[next]:retryAt(row[attempts])}})
+        if(status==='aiStatus'){
+          const controlled=await db.findOneAndUpdate({_id:row._id,aiControl:{$in:['paused','cancelled']}},[{$set:{aiStatus:'$aiControl',aiAttempts:{$max:[0,{$subtract:['$aiAttempts',1]}]}}},{$unset:['aiControl','aiNext','aiStatusError']}],{returnDocument:'after'})
+          if(controlled)return
+        }
+        await db.updateOne({_id:row._id,...(status==='aiStatus'?{aiControl:{$exists:false}}:{})},{$set:{[status]:row[attempts]>=maxAttempts?'failed':'pending',[status+'Error']:err.message,[next]:retryAt(row[attempts])}})
+        if(status==='aiStatus')await db.updateOne({_id:row._id,aiControl:{$in:['paused','cancelled']}},[{$set:{aiStatus:'$aiControl',aiAttempts:{$max:[0,{$subtract:['$aiAttempts',1]}]}}},{$unset:['aiControl','aiNext','aiStatusError']}])
         logger.error(status+': '+err.message)
       }
       io?.emit('update_dashboard_history',await getLatestHistory(10))
@@ -39,6 +49,7 @@ export async function startDurableWorkers(io) {
   const db=getHistoryCollection()
   const checkpoints=mongoClient.db().collection('ai_checkpoints')
   await checkpoints.createIndex({created:1},{expireAfterSeconds:30*86400})
+  await db.updateMany({aiStatus:'processing',aiControl:{$in:['paused','cancelled']}},[{$set:{aiStatus:'$aiControl'}},{$unset:['aiControl','aiNext','aiStatusError']}])
   for(const field of ['mailStatus','aiStatus','aiMailStatus']) await db.updateMany({[field]:'processing'},{$set:{[field]:'pending'}})
   const mail=worker('mailStatus','mailAttempts','mailNext',{},async row=>{
     if(!row.recipient) return {mailStatus:'skipped'}
@@ -46,26 +57,30 @@ export async function startDurableWorkers(io) {
   },'success',io)
   const ai=worker('aiStatus','aiAttempts','aiNext',{},async row=>{
     const revision=row.aiRevision||'legacy'
+    const settings=row.aiJobSettings||await getAiSettings()
+    await db.updateOne({_id:row._id},{$set:{aiJobSettings:settings}})
     const cache={read:async(kind,key)=>(await checkpoints.findOne({_id:checkpointId(row.id,revision,kind,key)}))?.value,write:async(kind,key,value)=>{await checkpoints.updateOne({_id:checkpointId(row.id,revision,kind,key)},{$set:{value,created:new Date()}},{upsert:true})}}
-    const progress=async(stage,completed,total)=>{await db.updateOne({_id:row._id},{$set:{aiProgress:{stage,completed,total,percent:total?Math.floor(completed*100/total):null,updated:new Date()}}})}
+    const progress=async(stage,completed,total)=>{const current=await db.findOne({_id:row._id},{projection:{aiControl:1}});if(isControlledState(current?.aiControl))throw new AiControlError(current.aiControl);await db.updateOne({_id:row._id},{$set:{aiProgress:{stage,completed,total,percent:total?Math.floor(completed*100/total):null,updated:new Date()}}})}
     let chunks
     try {
-      let transcript=row.transcript
+      let transcript=row.transcript,segments=row.transcriptSegments||[]
       if(!transcript) {
         await progress('extract',0,1)
         const file=await resolveMedia(row.coSpaceId,row.fileName)
         chunks=await extractAudioChunks(file)
         if(!chunks)throw new Error('Audio extraction failed')
-        const timeline=Array.isArray(row.speakerIntervals)?row.speakerIntervals:[]
-        const result=await transcribeDirectoryChunks(row.id,chunks,timeline,{cache,progress})
+        const timeline=Array.isArray(row.speakerIntervals)?row.speakerIntervals.filter(p=>!excludedParticipant(p)):[]
+        const result=await transcribeDirectoryChunks(row.id,chunks,timeline,{cache,progress,settings})
+        segments=result.segments
         transcript=result.transcript
         await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments,rawTranscript:result.rawTranscript,rawTranscriptSegments:result.rawSegments,transcriptFormatVersion:2}})
       }else if(row.transcriptFormatVersion!==2&&Array.isArray(row.transcriptSegments)&&row.transcriptSegments.length){
         const raw=row.rawTranscriptSegments||row.transcriptSegments
-        const segments=normalizeTranscriptSegments(raw)
+        segments=normalizeTranscriptSegments(raw)
         transcript=renderReadableTranscript(segments)
         await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:segments,rawTranscript:row.rawTranscript||row.transcript||renderTranscript(raw),rawTranscriptSegments:raw,transcriptFormatVersion:2}})
       }
+      if(settings.edit&&segments.length){const editedTranscript=await editTranscript(segments,{cache,progress});await db.updateOne({_id:row._id},{$set:{editedTranscript}})}
       const summary=await generateMeetingSummary(row.name,transcript,{cache,progress})
       if(!summary)throw new Error('Empty summary')
       return {summary,transcript,aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()},aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}

@@ -49,8 +49,8 @@ export async function myRecordings(req,res){
 export async function exportRecording(req,res){
  const entry=await entryFor(req,res);if(!entry)return
  const kind=req.params.kind
- if(!['transcript.txt','transcript.docx','raw-transcript.txt','summary.txt','summary.docx'].includes(kind))return res.sendStatus(404)
- const text=kind==='raw-transcript.txt'?entry.rawTranscript:kind.startsWith('transcript.')?entry.transcript:entry.summary
+ if(!['transcript.txt','transcript.docx','raw-transcript.txt','edited-transcript.txt','summary.txt','summary.docx'].includes(kind))return res.sendStatus(404)
+ const text=kind==='edited-transcript.txt'?entry.editedTranscript:kind==='raw-transcript.txt'?entry.rawTranscript:kind.startsWith('transcript.')?entry.transcript:entry.summary
  if(!text)return res.sendStatus(404)
  res.set('Cache-Control','private, no-store')
  if(kind.endsWith('.docx')){res.attachment(kind);res.type('application/vnd.openxmlformats-officedocument.wordprocessingml.document');return res.send(makeDocx(entry.name||'Протокол',text))}

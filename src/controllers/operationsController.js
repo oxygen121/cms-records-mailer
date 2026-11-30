@@ -1,5 +1,8 @@
 import fs from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
+import {requestedState} from '../utils/aiQueueControl.js'
+import {getAiSettings,saveAiSettings} from '../services/aiSettingsStore.js'
+import {validateAiSettings} from '../utils/aiSettings.js'
 import { getHistoryCollection,mongoClient,isMongoAlive } from '../utils/db.js'
 import { normalizeEmail } from '../utils/recordingAccess.js'
 import { verifySmtp, sendTestMail } from '../services/mailer.js'
@@ -9,9 +12,38 @@ import { eventsStatus } from '../services/cmsEvents.js'
 import { oidcEnabled } from '../services/oidc.js'
 const admin=(req,res)=>{if(req.session?.isAdmin)return true;res.sendStatus(403);return false}
 const jobs={mail:['mailStatus','mailAttempts','mailNext'],ai:['aiStatus','aiAttempts','aiNext'],aiMail:['aiMailStatus','aiMailAttempts','aiMailNext']}
-export async function queuesPage(req,res){if(!admin(req,res))return;const db=getHistoryCollection();const status=['pending','processing','failed'];const rows=await db.find({$or:Object.values(jobs).map(([field])=>({[field]:{$in:status}}))},{projection:{id:1,name:1,mailStatus:1,aiStatus:1,aiProgress:1,aiMailStatus:1,mailStatusError:1,aiStatusError:1,aiMailStatusError:1,mailAttempts:1,aiAttempts:1,aiMailAttempts:1}}).sort({timestamp:-1}).limit(100).toArray();const cdr=await mongoClient.db().collection('recording_events').find({status:{$in:status}},{projection:{status:1,attempts:1,error:1}}).sort({created:-1}).limit(100).toArray();res.render('queues',{rows,cdr})}
-export async function retryJob(req,res){if(!admin(req,res))return;const kind=req.body.kind,id=req.params.id;if(kind==='cdr'){await mongoClient.db().collection('recording_events').updateOne({_id:id,status:'failed'},{$set:{status:'pending',attempts:0,nextAttempt:new Date()}})}else if(Object.hasOwn(jobs,kind)){if(kind==='ai'&&process.env.AI_ENABLED!=='true')return res.status(409).send('AI disabled');if(kind==='aiMail'&&process.env.AI_EMAIL_ENABLED==='false')return res.status(409).send('AI mail disabled');const [field,attempts,next]=jobs[kind];const filter={id,[field]:{$ne:'processing'}};if(kind==='ai')filter.aiMailStatus={$ne:'processing'};if(kind==='aiMail'){filter.aiStatus='done';filter.summary={$type:'string'}};const set={[field]:'pending',[attempts]:0,[next]:new Date()};if(kind==='ai'){set.aiProgress={stage:'queued',completed:0,total:0,percent:null,updated:new Date()};set.aiMailStatus='skipped';if(req.body.full==='1'){set.aiRevision=randomUUID();set.transcript=null;set.transcriptSegments=[];set.rawTranscript=null;set.rawTranscriptSegments=[];set.transcriptFormatVersion=0;set.summary=null}else if(req.body.regenerate==='1'){set.aiRevision=randomUUID();set.summary=null}};const r=await getHistoryCollection().updateOne(filter,{$set:set,$unset:{[field+'Error']:''}});if(!r.matchedCount)return res.sendStatus(409)}else return res.sendStatus(400);res.redirect(303,'/operations/queues')}
+export async function queuesPage(req,res){if(!admin(req,res))return;const db=getHistoryCollection();const status=['pending','processing','failed','paused','cancelled'];const rows=await db.find({$or:Object.values(jobs).map(([field])=>({[field]:{$in:status}}))},{projection:{id:1,name:1,mailStatus:1,aiStatus:1,aiControl:1,aiPriority:1,aiProgress:1,aiMailStatus:1,mailStatusError:1,aiStatusError:1,aiMailStatusError:1,mailAttempts:1,aiAttempts:1,aiMailAttempts:1}}).sort({timestamp:-1}).limit(100).toArray();const cdr=await mongoClient.db().collection('recording_events').find({status:{$in:status}},{projection:{status:1,attempts:1,error:1}}).sort({created:-1}).limit(100).toArray();res.render('queues',{rows,cdr})}
+export async function retryJob(req,res){if(!admin(req,res))return;const kind=req.body.kind,id=req.params.id;if(kind==='cdr'){await mongoClient.db().collection('recording_events').updateOne({_id:id,status:'failed'},{$set:{status:'pending',attempts:0,nextAttempt:new Date()}})}else if(Object.hasOwn(jobs,kind)){if(kind==='ai'&&process.env.AI_ENABLED!=='true')return res.status(409).send('AI disabled');if(kind==='aiMail'&&process.env.AI_EMAIL_ENABLED==='false')return res.status(409).send('AI mail disabled');const [field,attempts,next]=jobs[kind];const filter={id,[field]:{$ne:'processing'}};if(kind==='ai')filter.aiControl={$exists:false};if(kind==='ai')filter.aiMailStatus={$ne:'processing'};if(kind==='aiMail'){filter.aiStatus='done';filter.summary={$type:'string'}};const set={[field]:'pending',[attempts]:0,[next]:new Date()};if(kind==='ai'){set.aiProgress={stage:'queued',completed:0,total:0,percent:null,updated:new Date()};set.aiMailStatus='skipped';if(req.body.full==='1'){set.aiRevision=randomUUID();set.aiJobSettings=null;set.editedTranscript=null;set.transcript=null;set.transcriptSegments=[];set.rawTranscript=null;set.rawTranscriptSegments=[];set.transcriptFormatVersion=0;set.summary=null}else if(req.body.regenerate==='1'){set.aiRevision=randomUUID();set.aiJobSettings=null;set.editedTranscript=null;set.summary=null}};const r=await getHistoryCollection().updateOne(filter,{$set:set,$unset:{[field+'Error']:''}});if(!r.matchedCount)return res.sendStatus(409)}else return res.sendStatus(400);res.redirect(303,'/operations/queues')}
 export async function diagnosticsPage(req,res){if(!admin(req,res))return;let nfs=false;try{nfs=(await fs.stat(process.env.RECORDER_STORAGE_PATH||'/mnt/records/spaces/')).isDirectory()}catch{}res.render('diagnostics',{mongo:await isMongoAlive(),nfs,oidc:oidcEnabled,ai:aiStatusState,cms:cmsServers||[],smtp:null,events:eventsStatus()})}
 export async function checkSmtp(req,res){if(!admin(req,res))return;try{await verifySmtp();res.json({ok:true,message:'SMTP: соединение, TLS и AUTH проверены'})}catch(e){res.status(502).json({ok:false,message:'SMTP: '+(e.code||'connection failed')})}}
 
 export async function testMail(req,res){if(!admin(req,res))return;const email=normalizeEmail(req.body.email);if(!email)return res.sendStatus(400);try{await sendTestMail(email);res.send('SMTP принял тестовое письмо. Проверьте ящик получателя.')}catch(e){res.status(502).send('SMTP: '+(e.code||'delivery failed'))}}
+
+export async function controlAiJob(req,res){
+ if(!admin(req,res))return
+ const id=req.params.id,action=req.body.action,db=getHistoryCollection(),state=requestedState(action)
+ let result
+ if(state){
+  result=await db.updateOne({id,aiStatus:'processing',aiControl:{$exists:false}},{$set:{aiControl:state}})
+  if(!result.matchedCount)result=await db.updateOne({id,aiStatus:{$in:state==='paused'?['pending']:['pending','paused','failed']}},{$set:{aiStatus:state},$unset:{aiNext:'',aiControl:''}})
+ }else if(action==='resume'){
+  if(process.env.AI_ENABLED!=='true')return res.sendStatus(409)
+  result=await db.updateOne({id,aiStatus:{$in:['paused','cancelled']},aiControl:{$exists:false}},{$set:{aiStatus:'pending',aiAttempts:0,aiNext:new Date()},$unset:{aiStatusError:''}})
+ }else if(action==='priority'){
+  result=await db.updateOne({id,aiStatus:'pending'},{$set:{aiPriority:Date.now()}})
+ }else return res.sendStatus(400)
+ if(!result.matchedCount)return res.sendStatus(409)
+ res.redirect(303,'/operations/queues')
+}
+export async function aiSettingsPage(req,res){
+ if(!admin(req,res))return
+ res.render('ai-settings',{settings:await getAiSettings(),model:process.env.WHISPER_MODEL_NAME||'whisper',saved:req.query.saved==='1'})
+}
+export async function updateAiSettings(req,res){
+ if(!admin(req,res))return
+ let settings
+ try{settings=validateAiSettings(req.body)}catch(e){return res.status(400).send(e.message)}
+ if(settings.vad&&!process.env.WHISPER_VAD_ARGS?.includes('--vad-model '))return res.status(400).send('Сначала настройте VAD-модель на сервере Whisper (WHISPER_VAD_ARGS).')
+ await saveAiSettings(settings)
+ res.redirect(303,'/operations/ai-settings?saved=1')
+}
