@@ -37,3 +37,16 @@ body.portal{min-height:100vh;display:flex;flex-direction:column;font-size:15px;l
 .portal .primary-nav a:not(.button):not(.brand){color:var(--muted)}.portal .primary-nav a[aria-current=page]:not(.button):not(.brand),.portal .primary-nav a:hover:not(.button):not(.brand){color:var(--accent)}.portal .nav-popover a:not(.button):not(.brand){color:var(--ink)}.portal .nav-popover a[aria-current=page]:not(.button):not(.brand){color:var(--accent)}.portal .footer-inner{gap:12px}.portal .dashboard-side .panel h2{margin-top:0}.portal .admin-table th{white-space:nowrap}.portal .profile-chip{min-width:0}.portal .panel-heading a{font-weight:600}.portal .portal-header .primary-nav .nav-popover{max-width:calc(100vw - 32px)}
 
 .attribution-stats{padding:14px 16px;margin:12px 0;background:var(--panel-sub);border:1px solid var(--line);border-radius:12px}.attribution-stats progress{display:block;margin:10px 0}.attribution-stats p{margin:0;font-size:12px}
+
+/* Compact diagnostics: status rows do not stretch to match SMTP form. */
+.diagnostic-overview{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;margin:16px 0}
+.diagnostic-compact{padding:18px 22px!important;margin:0!important}
+.diagnostic-compact h2{margin:0 0 12px}
+.service-status-list{margin:0;display:grid;gap:0}
+.service-status-list>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--line)}
+.service-status-list dt{font-weight:600;font-size:14px}.service-status-list dd{margin:0}
+.log-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:12px 0}
+.log-toolbar label{display:grid;gap:5px;font-size:12px}.log-toolbar .log-auto{display:flex;align-items:center;align-self:center;margin-top:15px}
+.log-scroll{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.log-table{width:100%;font-size:12px;table-layout:auto}.log-table thead{position:sticky;top:0;background:var(--panel);z-index:1}.log-table td:first-child,.log-table td:nth-child(2){white-space:nowrap;vertical-align:top}.log-table td:last-child{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}.log-table td[data-level=error]{color:#ef6262;font-weight:700}.log-table td[data-level=warn]{color:#d99021;font-weight:700}
+@media(max-width:800px){.diagnostic-overview{grid-template-columns:1fr}.log-table td:first-child{white-space:normal;min-width:90px}}

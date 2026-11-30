@@ -1,3 +1,4 @@
+import logger from '../utils/logger.js'
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -98,7 +99,7 @@ async function run(job){
    if(used+output.size>maxBytes||await freeBytes()<minFree)throw Error('Cache limit')
    const dest=targetFor(job.key);await fs.rename(tmp,dest);counters.prepared++
   })
- }catch(e){counters.failed++;remember(job.key,'failed',60_000);console.warn('Media optimization failed: '+safeCode(e))}
+ }catch(e){counters.failed++;remember(job.key,'failed',60_000);logger.warn('Media optimization failed: '+safeCode(e))}
  finally{if(tmp)await fs.rm(tmp,{force:true}).catch(()=>{})}
 }
 function kick(){
@@ -114,7 +115,7 @@ export async function queueOptimization(file){
   const s=await fs.stat(file),key=keyFor(file,s)
   await lock(async()=>{await init();await enqueue(file,s,key)})
   kick()
- }catch(e){console.warn('Media queue unavailable: '+safeCode(e))}
+ }catch(e){logger.warn('Media queue unavailable: '+safeCode(e))}
 }
 export async function playbackVariant(file){
  if(!enabled())return {state:'disabled',key:null}
@@ -164,7 +165,7 @@ export async function clearCache(){
 
 export function startMediaMaintenance(){
  if(!enabled())return
- const tick=()=>{if(active)return;void lock(async()=>{if(active)return;await init();await makeRoom(0)}).catch(e=>console.warn('Media cache maintenance: '+safeCode(e)))}
+ const tick=()=>{if(active)return;void lock(async()=>{if(active)return;await init();await makeRoom(0)}).catch(e=>logger.warn('Media cache maintenance: '+safeCode(e)))}
  tick();setInterval(tick,60000).unref()
 }
 

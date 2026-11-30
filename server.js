@@ -29,6 +29,7 @@ import { startDurableWorkers } from './src/services/durableWorkers.js'
 import {startMediaMaintenance} from './src/services/faststart.js'
 import {loadRetention} from './src/services/retentionSettings.js'
 import {startRetention} from './src/services/retention.js'
+import {diagnosticLogs} from './src/controllers/logController.js'
 import {retentionPage,updateRetention,deletionPage,deleteRecords,recoverJob,bulkProtection} from './src/controllers/retentionController.js'
 import { dbReady, isMongoAlive,getHistoryCollection } from './src/utils/db.js'
 import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers, clearMediaCache } from './src/controllers/operationsController.js'
@@ -127,6 +128,7 @@ app.post('/operations/queues/:id/reattribute', reattributeSpeakers)
 app.get('/operations/ai-settings', aiSettingsPage)
 app.post('/operations/ai-settings', updateAiSettings)
 app.get('/operations/diagnostics', diagnosticsPage)
+app.get('/operations/diagnostics/logs', diagnosticLogs)
 app.post('/operations/diagnostics/smtp', checkSmtp)
 app.post('/operations/diagnostics/test-mail', testMail)
 app.post('/operations/diagnostics/media-cache/clear',clearMediaCache)

@@ -1,3 +1,4 @@
+import logger from './logger.js'
 // SPDX-License-Identifier: Apache-2.0
 const disconnectCodes=new Set(['EPIPE','ECONNRESET','ECONNABORTED','ERR_STREAM_PREMATURE_CLOSE'])
 export function clientDisconnected(err,req,res){
@@ -19,7 +20,7 @@ export function sendMedia(req,res,next,file,{source='original',release=()=>{},st
  const settle=kind=>{
   if(settled)return
   settled=true;outcome=kind;metrics.active--;metrics[kind]++;release()
-  if(process.env.MEDIA_DEBUG==='true')console.info('Media '+kind+' source='+source+' status='+res.statusCode+' range='+Boolean(req.headers.range)+' headersMs='+(headerMs===null?'n/a':Math.round(headerMs))+' durationMs='+Math.round(performance.now()-started))
+  if(process.env.MEDIA_DEBUG==='true')logger.info('Media '+kind+' source='+source+' status='+res.statusCode+' range='+Boolean(req.headers.range)+' headersMs='+(headerMs===null?'n/a':Math.round(headerMs))+' durationMs='+Math.round(performance.now()-started))
  }
  res.once('finish',()=>settle(res.statusCode>=400?'failed':'completed'))
  res.once('close',()=>settle(res.writableFinished?(res.statusCode>=400?'failed':'completed'):'aborted'))
@@ -27,8 +28,8 @@ export function sendMedia(req,res,next,file,{source='original',release=()=>{},st
   if(!err)return
   if(clientDisconnected(err,req,res)){settle('aborted');return}
   if(settled&&outcome==='aborted'){metrics.aborted--;metrics.failed++;outcome='failed'}else settle('failed')
-  if(res.destroyed||req.aborted||res.socket?.destroyed){console.error('Media transfer failed: '+(err.code||err.status||err.name||'Error'));return}
-  if(res.headersSent){console.error('Media transfer failed after headers: '+(err.code||err.name||'Error'));res.destroy();return}
+  if(res.destroyed||req.aborted||res.socket?.destroyed){logger.error('Media transfer failed: '+(err.code||err.status||err.name||'Error'));return}
+  if(res.headersSent){logger.error('Media transfer failed after headers: '+(err.code||err.name||'Error'));res.destroy();return}
   next(err)
  }
  try{res.sendFile(file,{acceptRanges:true,cacheControl:false},done)}catch(e){done(e)}
