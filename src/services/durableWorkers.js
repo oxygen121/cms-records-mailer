@@ -82,6 +82,7 @@ export async function startDurableWorkers(io) {
         await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:segments,rawTranscript:row.rawTranscript||row.transcript||renderTranscript(raw),rawTranscriptSegments:raw,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3}})
       }
       if(settings.edit&&segments.length){const editedTranscript=await editTranscript(segments,{cache,progress});await db.updateOne({_id:row._id},{$set:{editedTranscript}})}
+      transcript=recordingTranscript({...row,transcript,transcriptSegments:segments})
       const summary=await generateMeetingSummary(row.name,transcript,{cache,progress})
       if(!summary)throw new Error('Empty summary')
       return {summary,transcript,speakerSummaryStale:false,aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()},aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}

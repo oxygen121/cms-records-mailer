@@ -45,8 +45,8 @@ export function rosterSnapshot(roster,count){
  const participants=list.filter(p=>p.state==='connected').map(p=>({participantId:p.participantId,name:p.name||p.uri||'Неизвестный участник',...(p.uri?{uri:p.uri}:{})}))
  const active=list.filter(p=>p.activeSpeaker===true&&!excludedParticipant(p))
  const identities=new Set(active.map(identityKey))
- const p=complete&&identities.size===1&&active.every(x=>x.state==='connected')?active.find(x=>x.name||x.uri):null
- // activeSpeaker is the CMS observation. audioMuted describes a mute direction, not speech activity.
+ const p=complete&&identities.size===1&&active.every(x=>x.state==='connected'&&x.audioMuted!==true)?active.find(x=>x.name||x.uri):null
+ // Reject explicitly muted active candidates conservatively.
  const speaker=p?{participantId:p.participantId,name:p.name||p.uri,...(p.uri?{uri:p.uri}:{})}:null
  const speakerState=!complete?'unresolved':identities.size>1?'conflict':speaker?'single':active.length?'unresolved':'none'
  return {complete,participants,speaker,speakerState}

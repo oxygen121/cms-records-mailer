@@ -34,7 +34,7 @@ base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.1.2' "$tmp/login.html"
+grep -q 'class="version-label">v1.1.3' "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
@@ -43,7 +43,7 @@ for page in / /archive /audit /my-recordings /operations/queues /operations/diag
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.1.2' "$tmp/page.html"
+  grep -q 'class="version-label">v1.1.3' "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
@@ -120,6 +120,51 @@ grep -q 'Иван (подключение 2)' "$tmp/speakers.html"
 grep -q '100% фрагментов' "$tmp/speakers.html"
 grep -q 'Атрибуция обновлена после генерации протокола' "$tmp/speakers.html"
 test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'kind=aiMail' "$base/operations/queues/ci-speakers/retry")" = 409
+# Verify identical attribution in standard exports even if old stored text differs.
+docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
+db.history.updateOne({id:'ci-speakers'},{$set:{transcript:'stale string',rawTranscript:'[00:00:00] Говорящий не определён: Привет коллеги'}})
+JS
+curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-speakers/export/transcript.txt" > "$tmp/speakers.txt"
+grep -Fq 'Иван (подключение 1)' "$tmp/speakers.txt"
+grep -Fq 'Иван (подключение 2)' "$tmp/speakers.txt"
+! grep -Fq 'stale string' "$tmp/speakers.txt"
+curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-speakers/export/raw-transcript.txt" | grep -Fq 'Говорящий не определён'
+curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-speakers/export/transcript.docx" > "$tmp/speakers.docx"
+grep -aFq 'Иван (подключение 1)' "$tmp/speakers.docx"
+test "$(curl -ksS -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'action=rename&name=Unauthorized' "$base/recordings/ci-speakers/metadata")" = 403
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' --data-urlencode 'action=rename' --data-urlencode 'name=CI renamed' "$base/recordings/ci-speakers/metadata")" = 303
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'action=owner&email=owner@example.test' "$base/recordings/ci-speakers/metadata")" = 400
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'action=owner&email=owner@example.test&confirm=1' "$base/recordings/ci-speakers/metadata")" = 303
+docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
+const r=db.history.findOne({id:'ci-speakers'})
+if(r.name!=='CI renamed'||r.recipient!=='owner@example.test'||!r.accessEmails.includes('owner@example.test')||r.aiMailStatus!=='skipped')quit(1)
+JS
+# Mock temporary coSpace capture followed by deletion; no network to real CMS.
+docker compose exec -T app node --input-type=module - <<'JS'
+import assert from 'node:assert/strict'
+process.env.CMS_SEED_URL='127.0.0.1'
+process.env.CMS_API_PORT='444'
+process.env.CMS_HEALTH_NODES='https://127.0.0.1:444'
+const id='11111111-1111-1111-1111-111111111111',uid='22222222-2222-2222-2222-222222222222'
+let deleted=false,early=false
+global.fetch=async url=>{
+ const u=new URL(url)
+ assert.equal(u.origin,'https://127.0.0.1:444')
+ if(u.pathname.endsWith('/coSpaces/'+id))return deleted?new Response('<failureDetails><coSpaceDoesNotExist/></failureDetails>',{status:400}):new Response('<coSpace><name>Temporary room</name><ownerJid>owner@example.test</ownerJid></coSpace>')
+ if(u.pathname.endsWith('/users')){assert.equal(early,true);return new Response('<users total="1"><user id="'+uid+'"/></users>')}
+ if(u.pathname.endsWith('/users/'+uid))return new Response('<user><userJid>owner@example.test</userJid><email>verified@example.test</email><name>Owner</name></user>')
+ throw Error('Unexpected request')
+}
+const {captureConference,resolveRecordingRecipient}=await import('./src/utils/recipientResolver.js')
+const captured=await captureConference(id,async s=>{assert.equal(s.name,'Temporary room');early=true})
+deleted=true
+const final=await resolveRecordingRecipient(id,{snapshot:captured})
+assert.equal(final.confName,'Temporary room');assert.equal(final.recipient,'verified@example.test')
+const missing=await resolveRecordingRecipient(id,{cdr:{callName:'CDR title',ownerName:'unknown@example.test'}})
+assert.equal(missing.confName,'CDR title');assert.equal(missing.ownerMissing,true)
+process.exit(0)
+JS
+echo 'Attributed export, manual metadata and temporary coSpace fallback OK'
 # Render existing Markdown without regenerating AI. Preserve raw exports.
 docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
 db.history.insertOne({id:'ci-minutes',name:'CI minutes',timestamp:new Date(),time:'30.11.2026',duration:'00:05:00',isLocked:true,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',summary:'## Протокол\n\n**1. Решения:**\n* Важный **текст**\n* <img src=x onerror=alert(1)>\n\n**2. Поручения:**\n3. Проверить\n4. Согласовать',transcript:'Исходная расшифровка'})
