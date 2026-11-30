@@ -12,13 +12,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 
 <!-- Prevent FOUC by applying saved or system dark theme class before first paint -->
-<script>
-  if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-    document.documentElement.classList.add('dark')
-  } else {
-    document.documentElement.classList.remove('dark')
-  }
-</script>
+<script src="/js/theme-init.js"></script>
 
 <link rel="stylesheet" href="/css/portal.css">
 <script src="/js/portal.js" defer></script>

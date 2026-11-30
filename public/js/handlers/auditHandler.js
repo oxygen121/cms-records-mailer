@@ -1,3 +1,4 @@
+import {escapeHtml} from '../escapeHtml.js'
 /**
  * @file public/js/handlers/auditHandler.js
  * @copyright 2026 Sergey Sergeev
@@ -33,12 +34,12 @@ export function handleNewAuditLog(log) {
     'afterbegin',
     `
     <tr class="bg-blue-50/40 dark:bg-blue-950/20 transition-colors">
-      <td class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${log.timeText}</td>
-      <td class="px-4 py-3 font-mono text-xs text-slate-800 dark:text-slate-200 whitespace-nowrap">${log.ip}</td>
+      <td class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(log.timeText)}</td>
+      <td class="px-4 py-3 font-mono text-xs text-slate-800 dark:text-slate-200 whitespace-nowrap">${escapeHtml(log.ip)}</td>
       <td class="px-4 py-3 whitespace-nowrap">${badge}</td>
       <td class="px-4 py-3">
-        <div class="font-semibold text-slate-900 dark:text-white text-xs">${log.confName}</div>
-        <div class="text-[11px] font-mono text-slate-400 mt-0.5">${log.fileName}</div>
+        <div class="font-semibold text-slate-900 dark:text-white text-xs">${escapeHtml(log.confName)}</div>
+        <div class="text-[11px] font-mono text-slate-400 mt-0.5">${escapeHtml(log.fileName)}</div>
       </td>
     </tr>
   `,

@@ -7,6 +7,7 @@
  */
 
 let currentAiTab = 'summary'
+let returnFocus=null
 
 /**
  * Opens the AI meeting minutes modal and fetches the generated summary and full transcript
@@ -26,8 +27,10 @@ export async function openAiModal(recId) {
   transcriptEl.textContent = ''
   switchAiTab('summary')
 
+  returnFocus=document.activeElement
   modal.classList.remove('hidden')
   modal.classList.add('flex')
+  modal.querySelector('[data-action="close-ai"]')?.focus()
 
   try {
     const res = await fetch(`/api/record-ai/${recId}`)
@@ -49,9 +52,11 @@ export async function openAiModal(recId) {
  */
 export function closeAiModal() {
   const modal = document.getElementById('ai-modal')
-  if (!modal) return
+  if (!modal||modal.classList.contains('hidden')) return
   modal.classList.add('hidden')
   modal.classList.remove('flex')
+  returnFocus?.focus()
+  returnFocus=null
 }
 
 /**
@@ -99,6 +104,7 @@ export function copyAiContent() {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeAiModal()
+  const modal=document.getElementById('ai-modal');if(e.key==='Tab'&&modal&&!modal.classList.contains('hidden')){const a=[...modal.querySelectorAll('button,a[href],input,[tabindex="0"]')].filter(x=>x.getClientRects().length&&!x.disabled);if(a.length&&((e.shiftKey&&document.activeElement===a[0])||(!e.shiftKey&&document.activeElement===a.at(-1)))){e.preventDefault();(e.shiftKey?a.at(-1):a[0]).focus()}}
 })
 
 document.addEventListener('click', (e) => {

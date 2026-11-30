@@ -1,3 +1,4 @@
+import {escapeHtml} from '../escapeHtml.js'
 /**
  * @file public/js/handlers/historyHandler.js
  * @copyright 2026 Sergey Sergeev
@@ -27,29 +28,29 @@ export function handleDashboardHistoryUpdate(history) {
     .slice(0, 10)
     .map(
       (item) => `
-    <tr id="history-row-${item.id}" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+    <tr id="history-row-${escapeHtml(item.id)}" class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
       <td class="px-4 py-3.5 whitespace-nowrap">
-        <div class="font-semibold text-slate-900 dark:text-white text-xs">${item.time}</div>
-        <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">${item.duration} • ${item.fileSize || '—'}</div>
+        <div class="font-semibold text-slate-900 dark:text-white text-xs">${escapeHtml(item.time)}</div>
+        <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">${escapeHtml(item.duration)} • ${escapeHtml(item.fileSize || '—')}</div>
       </td>
       <td class="px-4 py-3.5">
-        <div class="font-semibold text-slate-900 dark:text-white">${item.name || window.t('active.fetching')}</div>
-        <div class="text-xs text-blue-600 dark:text-blue-400 mt-0.5"><i class="fa-solid fa-envelope mr-1"></i>${item.recipient}</div>
+        <div class="font-semibold text-slate-900 dark:text-white">${escapeHtml(item.name || window.t('active.fetching'))}</div>
+        <div class="text-xs text-blue-600 dark:text-blue-400 mt-0.5"><i class="fa-solid fa-envelope mr-1"></i>${escapeHtml(item.recipient)}</div>
       </td>
       <td class="px-4 py-3.5 whitespace-nowrap">
         <div class="flex flex-col gap-1 items-start">
-          <span id="mail-status-${item.id}">${window.renderMailBadge(item.mailStatus)}</span>
-          <span id="ai-status-${item.id}">${window.renderAiBadge(item.aiStatus, item.aiError)}</span>
+          <span id="mail-status-${escapeHtml(item.id)}">${window.renderMailBadge(item.mailStatus)}</span>
+          <span id="ai-status-${escapeHtml(item.id)}">${window.renderAiBadge(item.aiStatus, item.aiError)}</span>
         </div>
       </td>
       <td class="px-4 py-3.5 whitespace-nowrap text-right">
         <div class="inline-flex items-center gap-1.5">
-          <button type="button" id="ai-btn-${item.id}" data-action="open-ai" data-id="${item.id}" class="${item.aiStatus === 'done' ? '' : 'hidden'} p-2 rounded-lg text-purple-600 dark:text-purple-400 bg-purple-50 hover:bg-purple-100 dark:bg-purple-500/10 dark:hover:bg-purple-500/20 border border-purple-200/80 dark:border-purple-500/30 transition-colors cursor-pointer" title="${window.t('history.btnAi')}">
+          <button type="button" id="ai-btn-${escapeHtml(item.id)}" data-action="open-ai" data-id="${escapeHtml(item.id)}" class="${item.aiStatus === 'done' ? '' : 'hidden'} p-2 rounded-lg text-purple-600 dark:text-purple-400 bg-purple-50 hover:bg-purple-100 dark:bg-purple-500/10 dark:hover:bg-purple-500/20 border border-purple-200/80 dark:border-purple-500/30 transition-colors cursor-pointer" title="${window.t('history.btnAi')}">
             <i class="fa-solid fa-brain w-3.5 h-3.5"></i>
           </button>
-          <a href="${item.path}" target="_blank" class="p-2 rounded-lg text-emerald-600 dark:text-emerald-400 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 border border-emerald-200/80 dark:border-emerald-500/30 transition-colors" title="${window.t('history.btnWatch')}"><i class="fa-solid fa-eye w-3.5 h-3.5"></i></a>
-          <a href="${item.path}?download=1" class="p-2 rounded-lg text-blue-600 dark:text-blue-400 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20 border border-blue-200/80 dark:border-blue-500/30 transition-colors" title="${window.t('history.btnDownload')}"><i class="fa-solid fa-download w-3.5 h-3.5"></i></a>
-          <button type="button" data-action="resend-mail" data-id="${item.id}" class="p-2 rounded-lg text-amber-600 dark:text-amber-400 bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 border border-amber-200/80 dark:border-amber-500/30 transition-colors cursor-pointer" title="${window.t('history.btnResend')}"><i class="fa-solid fa-envelope w-3.5 h-3.5"></i></button>
+          <a href="/recordings/${encodeURIComponent(item.id)}" target="_blank" class="p-2 rounded-lg text-emerald-600 dark:text-emerald-400 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 border border-emerald-200/80 dark:border-emerald-500/30 transition-colors" title="${window.t('history.btnWatch')}"><i class="fa-solid fa-eye w-3.5 h-3.5"></i></a>
+          <a href="/recordings/${encodeURIComponent(item.id)}?download=1" class="p-2 rounded-lg text-blue-600 dark:text-blue-400 bg-blue-50 hover:bg-blue-100 dark:bg-blue-500/10 dark:hover:bg-blue-500/20 border border-blue-200/80 dark:border-blue-500/30 transition-colors" title="${window.t('history.btnDownload')}"><i class="fa-solid fa-download w-3.5 h-3.5"></i></a>
+          <button type="button" data-action="resend-mail" data-id="${escapeHtml(item.id)}" class="p-2 rounded-lg text-amber-600 dark:text-amber-400 bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 border border-amber-200/80 dark:border-amber-500/30 transition-colors cursor-pointer" title="${window.t('history.btnResend')}"><i class="fa-solid fa-envelope w-3.5 h-3.5"></i></button>
         </div>
       </td>
     </tr>

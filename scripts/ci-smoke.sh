@@ -35,10 +35,13 @@ test -s "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
-for page in / /my-recordings /operations/queues /operations/diagnostics /operations/ai-settings; do
+for page in / /archive /audit /my-recordings /operations/queues /operations/diagnostics /operations/ai-settings; do
   code="$(curl -ksS -b "$tmp/cookies" -o "$tmp/page.html" -w '%{http_code}' "$base$page")"
   test "$code" = 200
   test -s "$tmp/page.html"
+  grep -q 'class="portal-header"' "$tmp/page.html"
+  grep -q 'class="version-label"' "$tmp/page.html"
+  ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
 # Exercise admin-only settings and queue control with disposable records.
@@ -52,7 +55,10 @@ for action in priority pause cancel; do
   test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d "action=$action" "$base/operations/queues/ci-control/control")" = 303
 done
 curl -ksSf -b "$tmp/cookies" "$base/operations/queues" > "$tmp/queues.html"
-grep -q 'cancelled' "$tmp/queues.html"
+grep -q 'data-state="cancelled"' "$tmp/queues.html"
+curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-control" > "$tmp/recording.html"
+grep -q 'class="portal-header"' "$tmp/recording.html"
+grep -q 'class="version-label"' "$tmp/recording.html"
 # Test real HTTP client against a local mock, not production AI or audio.
 docker compose exec -T app node --input-type=module - <<'JS'
 import assert from 'node:assert/strict'

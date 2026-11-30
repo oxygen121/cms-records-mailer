@@ -1,3 +1,4 @@
+import {escapeHtml} from '../escapeHtml.js'
 /**
  * @file public/js/handlers/infraHandler.js
  * @copyright 2026 Sergey Sergeev
@@ -48,7 +49,7 @@ export function handleServersUpdate(servers) {
           .map(
             (cb) => `
           <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
-            <span class="w-1.5 h-1.5 rounded-full ${cb.status === 'online' ? 'bg-emerald-500' : 'bg-rose-500'}"></span>${cb.name}
+            <span class="w-1.5 h-1.5 rounded-full ${cb.status === 'online' ? 'bg-emerald-500' : 'bg-rose-500'}"></span>${escapeHtml(cb.name)}
           </span>
         `,
           )
@@ -61,7 +62,7 @@ export function handleServersUpdate(servers) {
           .map(
             (wb) => `
           <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300">
-            <span class="w-1.5 h-1.5 rounded-full ${wb.status === 'online' ? 'bg-emerald-500' : 'bg-rose-500'}"></span>${wb.name}
+            <span class="w-1.5 h-1.5 rounded-full ${wb.status === 'online' ? 'bg-emerald-500' : 'bg-rose-500'}"></span>${escapeHtml(wb.name)}
           </span>
         `,
           )
