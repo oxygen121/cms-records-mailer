@@ -110,15 +110,9 @@ export function getPromptLines(lang, key) {
  * @returns {void}
  */
 export function i18nMiddleware(req, res, next) {
-  const cookieLang = getCookieValue(req.headers.cookie, 'lang')
-  const validCookieLang = cookieLang && supportedLangs.includes(cookieLang) ? cookieLang : null
-  const browserLang = req.acceptsLanguages(supportedLangs)
-  const fallbackLang = supportedLangs.includes(SYSTEM_LANG) ? SYSTEM_LANG : 'en'
-
-  const lang = validCookieLang || browserLang || fallbackLang
-
+  const lang = 'ru'
   res.locals.lang = lang
-  res.locals.availableLangs = availableLangs
+  res.locals.availableLangs = []
   res.locals.t = (key, vars) => t(lang, key, vars)
   next()
 }

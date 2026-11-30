@@ -4,7 +4,10 @@ let current={...defaults}
 export const retentionPolicy=()=>({...current})
 export async function loadRetention(){
  const row=await mongoClient.db().collection('app_settings').findOne({_id:'retention'})
- current={...defaults,...row?.settings};return retentionPolicy()
+ const old=row?.settings||{}
+ current=Object.fromEntries(Object.keys(defaults).map(k=>[k,old[k]??defaults[k]]))
+ if(Object.hasOwn(old,'videoDays')){current.automatic=false;await saveRetention(current)}
+ return retentionPolicy()
 }
 export async function saveRetention(settings){
  await mongoClient.db().collection('app_settings').updateOne({_id:'retention'},{$set:{settings,updated:new Date()}},{upsert:true})

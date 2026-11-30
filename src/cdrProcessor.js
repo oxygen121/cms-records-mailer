@@ -10,6 +10,7 @@ import logger from './utils/logger.js'
 import {collectRecordingTimeline,collectCdrParticipants} from './services/cmsEvents.js'
 import {normalizeLeg} from './utils/cdrParticipants.js'
 import {queueOptimization} from './services/faststart.js'
+import {sourceKey} from './utils/retentionPolicy.js'
 
 const host = (process.env.RECORDER_STORAGE_SERVER || 'localhost').replace(/^https:\/\//,'').replace(/\/$/,'')
 const storage = process.env.RECORDER_STORAGE_PATH || '/mnt/records/spaces/'
@@ -58,6 +59,7 @@ export async function resolveMedia(coSpaceId,fileName) {
 async function finalize(job) {
   if (await getHistoryCollection().findOne({id:job._id},{projection:{_id:1}})) return
   const {coSpaceId,fileName}=parseCdrPath(job.rawPath)
+  if(await getHistoryCollection().findOne({deletedAt:{$exists:true},$or:[{sourceKey:sourceKey(coSpaceId,fileName)},{coSpaceId,fileName}]}))return
   const file=await resolveMedia(coSpaceId,fileName)
   const size=await waitForFileReady(file)
   if (!size) throw new Error('Recording is not ready')
@@ -66,7 +68,7 @@ async function finalize(job) {
   const duration=formatDuration(Math.max(0,Math.floor((job.ended-job.started)/1000)))
   const cdrParticipants=await collectCdrParticipants(job).catch(e=>{logger.warn('CDR participants unavailable: '+(e.code||e.name));return []})
   await saveToArchive({id:job._id,name:confName,recipient:Array.isArray(recipient)?recipient.join(', '):recipient,userName,ownerMissing,accessEmails:ownerMissing?[]:(Array.isArray(recipient)?recipient:[recipient]).filter(v=>typeof v==='string'&&v.includes('@')).map(v=>v.trim().toLowerCase()),coSpaceId,fileName,callId:job.callId||null,recordingStarted:job.started,recordingClock:job.recordingClock,speakerIntervals:timeline.intervals,participants:timeline.participants,cdrParticipants,speakerObservedSeconds:timeline.observedSeconds,path:'https://'+host+'/recordings/'+job._id,time:job.ended.toLocaleString('ru-RU'),timestamp:job.ended,duration,reason:job.reason,fileSize:(size/1048576).toFixed(1)+' MB',mailStatus:'pending',mailAttempts:0,aiStatus:process.env.AI_ENABLED==='true'?'pending':'skipped',aiAttempts:0,summary:null,transcript:null})
-  void queueOptimization(file)
+  await queueOptimization(file)
 }
 async function tick(io) {
   if(busy)return

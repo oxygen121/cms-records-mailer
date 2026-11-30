@@ -10,7 +10,6 @@ import express from 'express'
 import { renderDashboard, renderArchive, resendMail, toggleRecordLock, getRecordAiData } from '../controllers/archiveController.js'
 import { renderLogin, handleLogin, handleLogout } from '../controllers/authController.js'
 import { renderAuditLog } from '../controllers/auditController.js'
-import { supportedLangs, SYSTEM_LANG } from '../utils/i18n.js'
 
 const router = express.Router()
 
@@ -32,19 +31,6 @@ function sessionAuthMiddleware(req, res, next) {
   if (req.session?.user) return req.path === '/' ? res.redirect('/my-recordings') : res.sendStatus(403)
   res.redirect('/login')
 }
-
-// --- Dynamic language switcher route ---
-router.get('/lang/:code', (req, res) => {
-  const code = String(req.params.code || '').toLowerCase()
-  const targetLang = supportedLangs.includes(code) ? code : SYSTEM_LANG
-
-  res.cookie('lang', targetLang, {
-    maxAge: 365 * 24 * 60 * 60 * 1000,
-    path: '/',
-    sameSite: 'lax',
-  })
-  res.redirect(req.get('Referer') || '/')
-})
 
 // --- Authentication routes ---
 router.get('/login', renderLogin)

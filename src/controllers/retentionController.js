@@ -22,12 +22,12 @@ export async function deletionPage(req,res){
  if(!admin(req,res))return
  const row=await getHistoryCollection().findOne({id:req.params.id,...liveFilter})
  if(!row)return res.sendStatus(404)
- res.render('retention-delete',{row,physical:process.env.RETENTION_PHYSICAL_DELETE==='true'})
+ res.render('retention-delete',{row})
 }
 export async function deleteRecords(req,res){
  if(!admin(req,res))return
  const ids=req.params.id?[req.params.id]:Array.isArray(req.body.ids)?req.body.ids:[req.body.ids]
- if(req.body.confirm!=='1'||!ids.length||ids.length>100||ids.some(i=>typeof i!=='string'||i.length>128)||!['video','ai','full','archive'].includes(req.body.kind))return res.sendStatus(400)
+ if(req.body.confirm!=='1'||!ids.length||ids.length>100||ids.some(i=>typeof i!=='string'||i.length>128)||!['ai','full'].includes(req.body.kind))return res.sendStatus(400)
  const results=[]
  for(const id of new Set(ids))results.push({id,result:await requestRemoval(id,req.body.kind,actor(req))})
  await retentionTick(global.io)

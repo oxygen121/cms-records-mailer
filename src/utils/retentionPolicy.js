@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-export const defaults=Object.freeze({automatic:false,lockNew:true,videoDays:90,aiDays:365,archiveDays:365,checkpointDays:30,eventDays:30,auditDays:180})
+import {createHash} from 'node:crypto'
+export const sourceKey=(room,file)=>typeof room==='string'&&typeof file==='string'?createHash('sha256').update(JSON.stringify([room,file])).digest('hex'):null
+export const defaults=Object.freeze({automatic:false,lockNew:true,aiDays:365,archiveDays:365,checkpointDays:30,eventDays:30,auditDays:180})
 export const day=86400000
 export function validatePolicy(body){
  const p={automatic:body.automatic==='1',lockNew:body.lockNew==='1'}
- for(const k of ['videoDays','aiDays','archiveDays','checkpointDays','eventDays','auditDays']){
+ for(const k of ['aiDays','archiveDays','checkpointDays','eventDays','auditDays']){
   if(typeof body[k]!=='string'||!/^\d{1,5}$/.test(body[k]))throw Error('Срок хранения: целое число от 0 до 36500')
   const n=Number(body[k]);if(n>36500)throw Error('Срок хранения: максимум 36500 дней');p[k]=n
  }
@@ -19,11 +21,8 @@ export function due(row,p,now=Date.now()){
  const age=now-new Date(row.timestamp).getTime()
  if(!Number.isFinite(age)||age<0)return []
  const expired=n=>n>0&&age>=n*day
- const out=[]
- if(!row.videoDeletedAt&&expired(p.videoDays))out.push('video')
- if(!row.aiDeletedAt&&expired(p.aiDays))out.push('ai')
- if(row.videoDeletedAt&&row.aiDeletedAt&&expired(p.archiveDays))out.push('archive')
- return out
+ if(expired(p.archiveDays))return ['full']
+ return !row.aiDeletedAt&&expired(p.aiDays)?['ai']:[]
 }
 export function retentionLabel(row,p){
  if(row.isLocked!==false)return 'Защищена'
