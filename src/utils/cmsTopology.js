@@ -39,15 +39,16 @@ export async function buildTopology({origins=[],db=[],wb=[],cb=[],probes={},reso
   const exact=nodes.filter(n=>n.hosts.has(h));if(exact.length===1)return exact[0];if(exact.length>1)return null
   const candidates=nodes.filter(n=>matches(h,n));return candidates.length===1?candidates[0]:null
  }
+ const ambiguous=h=>!nodes.some(n=>n.hosts.has(h))&&nodes.filter(n=>matches(h,n)).length>1
  const make=h=>{const n={host:h,hosts:new Set([h]),origins:[],databases:[],callBridges:[],webBridges:[]};nodes.push(n);return n}
  // Explicit origins are independent anchors. Never collapse two configured hosts just because they share an IP.
  for(const origin of origins){const h=hostOf(origin);if(!h)continue;const n=nodes.find(n=>n.host===h)||make(h);n.origins.push(origin)}
  for(const d of db){
-  const h=hostOf(d.hostname);if(!h){unmatched.push({type:'DB',name:String(d.hostname||'База CMS'),status:tri(d.up)});continue}
+  const h=hostOf(d.hostname);if(!h||ambiguous(h)){unmatched.push({type:'DB',name:String(d.hostname||'База CMS'),status:tri(d.up)});continue}
   const n=find(h)||make(h);n.hosts.add(h);n.databases.push({name:'Database',address:h,status:tri(d.up),role:d.master===true||d.master==='true'?'Primary':d.master===false||d.master==='false'?'Replica':'—'})
  }
  for(const w of wb){
-  const h=hostOf(w.address);if(!h){unmatched.push({...w,type:'WB'});continue}
+  const h=hostOf(w.address);if(!h||ambiguous(h)){unmatched.push({...w,type:'WB'});continue}
   const n=find(h)||make(h);n.hosts.add(h);n.webBridges.push(w)
  }
  for(const c of cb){

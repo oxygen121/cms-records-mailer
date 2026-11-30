@@ -6,7 +6,7 @@
 
 **CMS Records** — локальный портал записей Cisco Meeting Server (CMS), автоматической транскрипции и подготовки протоколов совещаний. Развёртывается в собственной инфраструктуре; аудио и текст не требуется передавать облачным AI-сервисам.
 
-Версия **1.1.1** — обновление первого стабильного выпуска 1.1.0. Протокол совещания оформлен как документ с переключением исходного текста и развёрнутым режимом чтения. Стабильный тег означает прохождение автоматических проверок, но не заменяет приёмочные испытания в конкретной инфраструктуре.
+Версия **1.1.2** — обновление стабильной ветки 1.1.x: единая диагностика CMS, группировка компонентов по адресам, читаемый протокол совещания. Стабильный тег означает прохождение автоматических проверок, но не заменяет приёмочные испытания в конкретной инфраструктуре.
 
 Проект основан на [ssv1907/cms-records-mailer](https://github.com/ssv1907/cms-records-mailer) (Sergey Sergeev), Apache-2.0. Исходная лицензия и уведомления об авторстве сохранены.
 
@@ -58,7 +58,7 @@ MongoDB и AI-порты не публикуются наружу в штатн�
 ~~~bash
 git clone https://github.com/oxygen121/cms-records-mailer.git
 cd cms-records-mailer
-git switch --detach v1.1.1
+git switch --detach v1.1.2
 cp .env.example .env
 chmod 600 .env
 openssl rand -hex 32
@@ -135,13 +135,13 @@ Whisper diagnostics показывает настроенный файл, а н�
 
 Перед внешней публикацией проверьте сертификаты, правила доступа, SSO, резервное копирование и безопасность. Используйте отдельную сеть, не публикуйте AI/MongoDB, не подключайте Docker socket. Роль Keycloak, а не просто совпадение email, необходима для входа. SMTP AUTH только через TLS. Сессии в MemoryStore, масштабирование и HA не заявлены.
 
-## Обновление с 1.1.0 или RC9
+## Обновление с 1.1.x или RC9
 
 Если в RC8 был запущен старый сервис retention, сначала остановите и удалите **только этот контейнер**. Не запускайте старый compose.retention.yaml. Не заменяйте рабочий .env и не удаляйте volumes.
 
 ~~~bash
 git fetch origin --tags && \
-git switch --detach v1.1.1 && \
+git switch --detach v1.1.2 && \
 docker compose -f compose.yaml -f compose.ai.yaml up -d --build --force-recreate --no-deps app
 docker compose exec app node -p "require('./package.json').version"
 ~~~
@@ -152,7 +152,7 @@ docker compose exec app node -p "require('./package.json').version"
 
 - [Полный список отличий от исходного форка](CHANGELOG.md)
 - [Развёртывание, интеграции и эксплуатация](docs/docker-ru.md)
-- [Release notes 1.1.1](RELEASE_NOTES.md)
+- [Release notes 1.1.2](RELEASE_NOTES.md)
 - [Пример Nginx](deploy/nginx.conf.example)
 
 ~~~bash

@@ -34,7 +34,7 @@ base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.1.1' "$tmp/login.html"
+grep -q 'class="version-label">v1.1.2' "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
@@ -43,10 +43,56 @@ for page in / /archive /audit /my-recordings /operations/queues /operations/diag
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.1.1' "$tmp/page.html"
+  grep -q 'class="version-label">v1.1.2' "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
+test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics/cms")" = 403
+curl -ksSf -b "$tmp/cookies" "$base/operations/diagnostics/cms" > "$tmp/cms.json"
+grep -Fq '"servers":' "$tmp/cms.json"
+curl -ksSf -b "$tmp/cookies" "$base/operations/diagnostics" > "$tmp/cms-page.html"
+grep -Fq 'id="cms-diagnostics-content"' "$tmp/cms-page.html"
+grep -Fq 'Узлов CMS:' "$tmp/cms-page.html"
+! grep -Fq 'LOCAL MONGO DATABASE' "$tmp/cms-page.html"
+curl -ksSf -b "$tmp/cookies" "$base/" > "$tmp/cms-dashboard.html"
+grep -Fq 'id="servers-container"' "$tmp/cms-dashboard.html"
+grep -Fq 'MongoDB · база приложения' "$tmp/cms-dashboard.html"
+# Verify real XML response shapes with a mocked transport; no credentials leave the container.
+docker compose exec -T app node --input-type=module - <<'JS'
+import assert from 'node:assert/strict'
+process.env.CMS_SEED_URL='127.0.0.1'
+process.env.CMS_API_PORT='444'
+process.env.CMS_HEALTH_NODES='https://127.0.0.1:444,https://127.0.0.2:444'
+const origins=['https://127.0.0.1:444','https://127.0.0.2:444']
+global.fetch=async url=>{
+ const u=new URL(url);assert.ok(origins.includes(u.origin))
+ const p=u.pathname.replace('/api/v1/','')
+ const responses={
+  'system/status':'<status><hostId>ci</hostId><softwareVersion>3.10</softwareVersion></status>',
+  'system/database':'<database><cluster><node><hostname>127.0.0.1</hostname><master>true</master><up>true</up></node><node><hostname>127.0.0.2</hostname><master>false</master><up>true</up></node></cluster></database>',
+  'webBridges':'<webBridges><webBridge id="wb1"><url>c2w://127.0.0.1:9999</url></webBridge><webBridge id="wb2"><url>c2w://127.0.0.2:9999</url></webBridge></webBridges>',
+  'webBridges/wb1/status':'<webBridge><status>success</status></webBridge>',
+  'webBridges/wb2/status':'<webBridge><status>success</status></webBridge>',
+  'callBridges':'<callBridges><callBridge id="cb1"><name>callbridge01</name></callBridge><callBridge id="cb2"><name>callbridge02</name></callBridge></callBridges>',
+  'callBridges/cb1':'<callBridge><name>callbridge01</name><address>https://127.0.0.1:444</address></callBridge>',
+  'callBridges/cb2':'<callBridge><name>callbridge02</name><address>https://127.0.0.2:444</address></callBridge>'
+ }
+ assert.ok(responses[p],p)
+ return new Response(responses[p])
+}
+const {dbReady,mongoClient}=await import('./src/utils/db.js')
+await dbReady
+const {startHealthCheck}=await import('./src/services/healthCheck.js')
+const result=await new Promise((resolve,reject)=>{
+ const t=setTimeout(()=>reject(Error('CMS health timeout')),10000)
+ void startHealthCheck({emit(name,value){if(name==='update_servers'){clearTimeout(t);resolve(value)}}})
+})
+const nodes=result.filter(n=>!n.isMongoElement&&!n.unmatched)
+assert.equal(nodes.length,2);assert.equal(nodes[0].callBridges[0].name,'callbridge01');assert.equal(nodes[1].callBridges[0].name,'callbridge02');assert.equal(nodes[0].status,'online')
+await mongoClient.close()
+process.exit(0)
+JS
+echo 'CMS topology, authenticated diagnostics and XML transport mock OK'
 # Exercise admin-only settings and queue control with disposable records.
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/ai-settings")" = 403
 test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' --data-urlencode 'prompt=акт-допуск' -d 'vadThreshold=0.5' "$base/operations/ai-settings")" = 303

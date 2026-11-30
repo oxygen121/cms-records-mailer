@@ -3,7 +3,7 @@ import {escapeHtml as esc} from './escapeHtml.js'
 const statuses={online:'Доступен',offline:'Недоступен',degraded:'Частично доступен',unknown:'Не подтверждён'}
 function badge(s,label){const state=Object.hasOwn(statuses,s)?s:'unknown';return '<span class="cms-state" data-state="'+state+'"><i aria-hidden="true"></i>'+esc(label||statuses[state])+'</span>'}
 function component(type,c){
- const name=type==='DB'?'Database · '+(c.role||'—'):type==='CB'?'Call Bridge · '+c.name:'Web Bridge'
+ const name=type==='DB'?'Database · '+(c.role||'—'):type==='CB'?'Call Bridge · '+c.name:'Web Bridge'+(c.name&&c.name!=='Web Bridge'?' · '+c.name:'')
  const label=type==='CB'?(c.status==='online'?'API доступен':'Не подтверждён'):null
  return '<div class="cms-service"><div><strong>'+esc(name)+'</strong>'+(c.address?'<small>'+esc(c.address)+'</small>':'')+'</div>'+badge(c.status,label)+'</div>'
 }

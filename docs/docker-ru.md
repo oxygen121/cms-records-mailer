@@ -1,4 +1,4 @@
-# Эксплуатация CMS Records 1.1.1
+# Эксплуатация CMS Records 1.1.2
 
 Актуальная инструкция для стабильного релиза. Старые инструкции этапов RC больше не применяются.
 
@@ -122,7 +122,7 @@ docker compose exec app node scripts/import-recordings.js --apply
 Остановите/приостановите AI, сделайте бэкап, убедитесь в наличии опубликованного тега. Не используйте docker compose down -v на рабочем сервере.
 
 ~~~bash
-git fetch origin --tags && git switch --detach v1.1.1 && \
+git fetch origin --tags && git switch --detach v1.1.2 && \
 docker compose -f compose.yaml -f compose.ai.yaml up -d --build --force-recreate --no-deps app
 docker compose exec app node -p "require('./package.json').version"
 docker compose logs --tail=50 app
@@ -134,3 +134,6 @@ docker compose logs --tail=50 app
 
 ## 11. Просмотр протокола
 Форматирование применяется при отображении сохранённого протокола; не требуется повторять AI. Кнопки DOCX/TXT в шапке, «Документ / Исходный текст», копирование и разворачивание. Разделы формируются только по существующим заголовкам, содержимое не переписывается. Сырой HTML и активные ссылки не выполняются. Форматы экспорта остаются прежними.
+
+## 12. Мониторинг CMS
+Группировка по адресам API и DNS, без предположений по номеру в имени Call Bridge. По умолчанию опрашиваются CMS_SEED_URL и CMS_EVENTS_NODES при CMS_EVENTS_ENABLED=true. При необходимости задайте CMS_HEALTH_NODES=https://cms-01.example.org:444,https://cms-02.example.org:444 (только доверенные HTTPS origins с реальным Web Admin портом). Неоднозначные компоненты не считаются узлами. Проверка system/status подтверждает ответ API, не медиатракт. Если компоненты не сопоставляются, проверьте DNS и адреса callBridges/<id>, webBridges и system/database. Статусы обновляются каждые 30 секунд; кнопка обновления перечитывает последний снимок. MongoDB не входит в счётчик CMS.
