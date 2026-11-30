@@ -50,3 +50,45 @@ body.portal{min-height:100vh;display:flex;flex-direction:column;font-size:15px;l
 .log-scroll{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
 .log-table{width:100%;font-size:12px;table-layout:auto}.log-table thead{position:sticky;top:0;background:var(--panel);z-index:1}.log-table td:first-child,.log-table td:nth-child(2){white-space:nowrap;vertical-align:top}.log-table td:last-child{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}.log-table td[data-level=error]{color:#ef6262;font-weight:700}.log-table td[data-level=warn]{color:#d99021;font-weight:700}
 @media(max-width:800px){.diagnostic-overview{grid-template-columns:1fr}.log-table td:first-child{white-space:normal;min-width:90px}}
+
+/* Meeting minutes: a document, not a textarea. */
+.meeting-grid{grid-template-areas:"media minutes" "media documents";grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);align-items:start}
+.meeting-media{grid-area:media}.meeting-minutes{grid-area:minutes;scroll-margin-top:100px}.meeting-documents{grid-area:documents}
+.meeting-grid.minutes-expanded{grid-template-areas:"minutes minutes" "media documents"}
+.meeting-minutes [hidden],.minutes-raw[hidden],#ai-summary-mode[hidden]{display:none!important}
+.minutes-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.portal .minutes-header h2{font-size:21px;margin:4px 0 0;line-height:1.3}
+.minutes-actions,.minutes-tools,.minutes-switch{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.minutes-actions .button,.minutes-tools .button,.minutes-expand .button{min-height:34px;padding:6px 11px}
+.minutes-meta{color:var(--muted);font-size:13px;margin:10px 0 18px;overflow-wrap:anywhere}
+.minutes-tools{padding:10px 0 12px;border-top:1px solid var(--line);justify-content:space-between}
+.minutes-switch{background:var(--panel-sub);border:1px solid var(--line);border-radius:10px;padding:3px}
+.minutes-switch .button{border:0;background:transparent}
+.minutes-switch .button[aria-pressed=true]{background:var(--soft);color:var(--accent)}
+.minutes-reader{position:relative;min-width:0}
+.minutes-document,.minutes-raw{color:var(--ink);font-size:15px;line-height:1.72;overflow-wrap:anywhere}
+.minutes-document{max-width:85ch;margin:auto;padding:4px 0}
+.minutes-document p{margin:0 0 12px}
+.minutes-document h3,.minutes-document h4{font-weight:750;line-height:1.4;letter-spacing:-.015em;margin:0 0 12px}
+.minutes-document h3{font-size:19px}.minutes-document h4{font-size:16px}
+.minutes-document ul,.minutes-document ol{padding-inline-start:24px;margin:8px 0 14px}
+.minutes-document ul{list-style:disc}.minutes-document ol{list-style:decimal}
+.minutes-document li{padding-left:3px;margin:0 0 7px}
+.minutes-document li::marker{color:var(--accent)}
+.minutes-document strong{font-weight:700}.minutes-document em{font-style:italic}
+.minutes-document code{background:var(--panel-sub);padding:2px 4px;border-radius:4px;font-size:.9em}
+.minutes-document hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+.minutes-section{padding:16px 18px;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel-sub);border-inline-start:3px solid var(--line)}
+.minutes-section.minutes-decision{border-inline-start-color:var(--success)}
+.minutes-section.minutes-action{border-inline-start-color:var(--accent)}
+.minutes-section.minutes-risk{border-inline-start-color:var(--warning)}
+.minutes-section>:last-child{margin-bottom:0}
+.minutes-raw{white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;background:var(--panel-sub);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0;font-size:13px}
+.minutes-reader.minutes-preview{max-height:440px;overflow:hidden}
+.minutes-reader.minutes-preview:after{content:"";position:absolute;inset:auto 0 0;height:70px;background:linear-gradient(transparent,var(--panel));pointer-events:none}
+.minutes-expand{text-align:center;margin:14px 0 4px}
+.minutes-disclaimer{font-size:12px;margin:14px 0 0}
+.minutes-modal-tools{display:flex;justify-content:flex-end;margin-bottom:10px}
+.minutes-expanded .minutes-raw{max-width:100ch;margin:auto}
+@media(max-width:900px){.meeting-grid{grid-template-areas:"media" "minutes" "documents";grid-template-columns:1fr}.meeting-grid.minutes-expanded{grid-template-areas:"minutes" "media" "documents"}}
+@media(max-width:520px){.minutes-section{padding:13px 12px}.minutes-document{font-size:14px}.minutes-tools{justify-content:flex-start}.meeting-minutes{scroll-margin-top:16px}}

@@ -10,6 +10,7 @@ import {formatTimecode} from '../utils/speakerTimeline.js'
 import {participantLabels} from '../utils/speakerAttribution.js'
 import { makeDocx } from '../utils/docxExport.js'
 import {trackRecording} from '../utils/recordingUse.js'
+import {renderMeetingMarkdown} from '../../public/js/meetingMarkdown.js'
 import {liveFilter,visibleFilter} from '../utils/retentionPolicy.js'
 export {authorized}
 const signedIn=req=>Boolean(req.session?.user||req.session?.isAdmin)
@@ -30,7 +31,7 @@ export async function recordingPage(req,res,next){
  entry.cdrParticipants=(entry.cdrParticipants||[]).filter(p=>!excludedParticipant(p))
  let playback={state:'unavailable',key:null}
  if(!entry.videoDeletedAt)try{playback=await playbackVariant(await resolveMedia(entry.coSpaceId,entry.fileName))}catch{}
- res.render('recording',{entry,playback,formatTimecode,participantLabels:participantLabels(entry.participants,entry.speakerIntervals||[])})
+ res.render('recording',{entry,playback,summaryHtml:renderMeetingMarkdown(entry.summary),formatTimecode,participantLabels:participantLabels(entry.participants,entry.speakerIntervals||[])})
 }
 export async function serveRecording(req,res,next){
  const started=performance.now()
