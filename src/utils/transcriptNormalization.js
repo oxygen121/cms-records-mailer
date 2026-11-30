@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+import {parseWhisperSegments,formatTimecode} from './speakerTimeline.js'
+
+// Preserve original whitespace; only trust a no-space boundary when supported by
+// the full ASR text AND evidence that other word boundaries were preserved.
+export function parseRawWhisperSegments(data,offset=0){
+ const segments=parseWhisperSegments(data,offset)
+ const source=Array.isArray(data.segments)?data.segments.filter(s=>Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.start>=0&&s.end>s.start&&typeof s.text==='string'&&s.text.trim()):[]
+ if(!source.length||source.length!==segments.length)return segments
+ const full=typeof data.text==='string'?data.text.trim():''
+ let cursor=0,valid=Boolean(full),hasSpace=false
+ const joins=[]
+ for(let i=0;i<source.length;i++){
+  const before=cursor
+  while(cursor<full.length&&/\s/u.test(full[cursor]))cursor++
+  if(i&&cursor>before)hasSpace=true
+  joins.push(i>0&&cursor===before)
+  const part=source[i].text.trim()
+  if(!full.startsWith(part,cursor)){valid=false;break}
+  cursor+=part.length
+ }
+ valid=valid&&cursor===full.length&&hasSpace
+ return segments.map((s,i)=>({...s,rawText:source[i].text,joinPrevious:Boolean(valid&&joins[i]&&/[\p{L}]$/u.test(source[i-1]?.text.trim()||'')&&/^\p{Ll}/u.test(s.text))}))
+}
+
+const speakerKey=s=>s.speaker?.participantId||null
+const sentenceEnd=s=>/[.!?…]["»”)]*$/u.test(s)
+function spacing(text){return text.replace(/\s+/gu,' ').replace(/\s+([,.;:!?…»)\]])/gu,'$1').replace(/([«(\[])\s+/gu,'$1').trim()}
+export function normalizeTranscriptSegments(segments,{maxSeconds=30,maxChars=420,maxGap=1.5}={}){
+ const result=[]
+ let current=null,previous=null
+ for(const s of segments){
+  const part=spacing(s.text||'')
+  if(!part)continue
+  const gap=previous&&Number.isFinite(previous.end)?s.start-previous.end:Infinity
+  const same=previous&&speakerKey(previous)===speakerKey(s)
+  const contiguous=gap>=-0.25&&gap<=maxGap
+  const join=Boolean(s.joinPrevious&&same&&contiguous&&gap<=0.5&&/\p{L}$/u.test(current?.text||'')&&/^\p{Ll}/u.test(part))
+  const merge=current&&same&&contiguous&&Number.isFinite(s.end)&&(join||(!sentenceEnd(current.text)&&s.end-current.start<=maxSeconds&&current.text.length+part.length+1<=maxChars))
+  if(merge){
+   current.text=spacing(current.text+(join?'':' ')+part)
+   current.end=Math.max(current.end,s.end)
+  }else{
+   current={start:s.start,end:s.end,text:part,speaker:s.speaker||null}
+   result.push(current)
+  }
+  previous=s
+ }
+ return result
+}
+export function renderReadableTranscript(segments){
+ return segments.map(s=>'['+formatTimecode(s.start)+'] '+(s.speaker?s.speaker.name+' (CMS, приблизительно): ':'')+s.text).join('\n\n')
+}

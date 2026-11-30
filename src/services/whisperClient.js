@@ -1,43 +1,14 @@
-/**
- * @file src/services/whisperClient.js
- * @copyright 2026 Sergey Sergeev
- * @license Apache-2.0
- *
- * SPDX-License-Identifier: Apache-2.0
- */
-
-import fsp from 'fs/promises'
-import path from 'path'
-
-const WHISPER_BASE = (process.env.WHISPER_API_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '')
-const WHISPER_URL = WHISPER_BASE.endsWith('/inference') ? WHISPER_BASE : `${WHISPER_BASE}/inference`
-
-/**
- * Transcribes a single WAV audio chunk via the Whisper HTTP inference API.
- *
- * @param {string} wavPath - Absolute or relative path to the `.wav` audio file.
- * @returns {Promise<string>} Trimmed transcription text.
- * @throws {Error} When the Whisper server responds with a non-OK HTTP status.
- */
-export async function transcribeAudioChunk(wavPath) {
-  const fileBuffer = await fsp.readFile(wavPath)
-  const blob = new Blob([fileBuffer], { type: 'audio/wav' })
-
-  const formData = new FormData()
-  formData.append('file', blob, path.basename(wavPath))
-  formData.append('response_format', 'verbose_json')
-  formData.append('temperature', '0.0')
-
-  const response = await fetch(WHISPER_URL, {
-    signal: AbortSignal.timeout(3600000),
-    method: 'POST',
-    body: formData,
-  })
-
-  if (!response.ok) {
-    throw new Error(`Whisper HTTP ${response.status}: ${await response.text()}`)
-  }
-
-  const data = await response.json()
-  return data
+// SPDX-License-Identifier: Apache-2.0
+import fsp from 'node:fs/promises'
+import path from 'node:path'
+import {aiJson} from './aiHttp.js'
+const base=(process.env.WHISPER_API_URL||'http://127.0.0.1:8080').replace(/\/+$/,'')
+const url=base.endsWith('/inference')?base:base+'/inference'
+export async function transcribeAudioChunk(wavPath){
+ const form=new FormData()
+ form.append('file',new Blob([await fsp.readFile(wavPath)],{type:'audio/wav'}),path.basename(wavPath))
+ form.append('response_format','verbose_json')
+ form.append('temperature','0.0')
+ const encoded=new Request(url,{method:'POST',body:form})
+ return aiJson('Whisper',url,{headers:{'content-type':encoded.headers.get('content-type')},body:Buffer.from(await encoded.arrayBuffer())})
 }

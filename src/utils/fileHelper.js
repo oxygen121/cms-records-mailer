@@ -12,7 +12,7 @@ import logger from './logger.js'
 import fsp from 'fs/promises'
 
 const AI_TMP_DIR = process.env.AI_TMP_DIR || '/mnt/records/ai_tmp'
-const AI_CHUNK_DURATION_SEC = Number(process.env.AI_CHUNK_DURATION_SEC) || 900
+const AI_CHUNK_DURATION_SEC = Number(process.env.AI_CHUNK_DURATION_SEC) || 180
 
 /**
  * Polls a file on disk/NFS until its byte size stabilizes across consecutive checks,

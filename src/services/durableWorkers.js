@@ -7,6 +7,9 @@ import { generateMeetingSummary } from './llmSummarizer.js'
 import { resolveMedia } from '../cdrProcessor.js'
 import fs from 'node:fs/promises'
 import logger from '../utils/logger.js'
+import {checkpointId} from '../utils/aiCheckpoint.js'
+import {normalizeTranscriptSegments,renderReadableTranscript} from '../utils/transcriptNormalization.js'
+import {renderTranscript} from '../utils/speakerTimeline.js'
 
 const retryAt = attempts => new Date(Date.now()+Math.min(3600000,30000*2**attempts))
 const maxAttempts = 5
@@ -34,27 +37,38 @@ function worker(status,attempts,next,filter,run,success,io) {
 export async function startDurableWorkers(io) {
   await dbReady
   const db=getHistoryCollection()
+  const checkpoints=mongoClient.db().collection('ai_checkpoints')
+  await checkpoints.createIndex({created:1},{expireAfterSeconds:30*86400})
   for(const field of ['mailStatus','aiStatus','aiMailStatus']) await db.updateMany({[field]:'processing'},{$set:{[field]:'pending'}})
   const mail=worker('mailStatus','mailAttempts','mailNext',{},async row=>{
     if(!row.recipient) return {mailStatus:'skipped'}
     await sendRecordingEmail(row.recipient,row.path,row.name,row.ownerMissing,row.duration,row.userName || 'Colleague',row.fileSize,row.path+'?download=1')
   },'success',io)
   const ai=worker('aiStatus','aiAttempts','aiNext',{},async row=>{
-    const file=await resolveMedia(row.coSpaceId,row.fileName)
+    const revision=row.aiRevision||'legacy'
+    const cache={read:async(kind,key)=>(await checkpoints.findOne({_id:checkpointId(row.id,revision,kind,key)}))?.value,write:async(kind,key,value)=>{await checkpoints.updateOne({_id:checkpointId(row.id,revision,kind,key)},{$set:{value,created:new Date()}},{upsert:true})}}
+    const progress=async(stage,completed,total)=>{await db.updateOne({_id:row._id},{$set:{aiProgress:{stage,completed,total,percent:total?Math.floor(completed*100/total):null,updated:new Date()}}})}
     let chunks
     try {
       let transcript=row.transcript
       if(!transcript) {
+        await progress('extract',0,1)
+        const file=await resolveMedia(row.coSpaceId,row.fileName)
         chunks=await extractAudioChunks(file)
         if(!chunks)throw new Error('Audio extraction failed')
         const timeline=Array.isArray(row.speakerIntervals)?row.speakerIntervals:[]
-        const result=await transcribeDirectoryChunks(row.id,chunks,timeline)
+        const result=await transcribeDirectoryChunks(row.id,chunks,timeline,{cache,progress})
         transcript=result.transcript
-        await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments}})
+        await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments,rawTranscript:result.rawTranscript,rawTranscriptSegments:result.rawSegments,transcriptFormatVersion:2}})
+      }else if(row.transcriptFormatVersion!==2&&Array.isArray(row.transcriptSegments)&&row.transcriptSegments.length){
+        const raw=row.rawTranscriptSegments||row.transcriptSegments
+        const segments=normalizeTranscriptSegments(raw)
+        transcript=renderReadableTranscript(segments)
+        await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:segments,rawTranscript:row.rawTranscript||row.transcript||renderTranscript(raw),rawTranscriptSegments:raw,transcriptFormatVersion:2}})
       }
-      const summary=await generateMeetingSummary(row.name,transcript)
+      const summary=await generateMeetingSummary(row.name,transcript,{cache,progress})
       if(!summary)throw new Error('Empty summary')
-      return {summary,transcript,aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}
+      return {summary,transcript,aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()},aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}
     } finally {if(chunks)await fs.rm(chunks,{recursive:true,force:true})}
   },'done',io)
   const aiMail=worker('aiMailStatus','aiMailAttempts','aiMailNext',{aiStatus:'done'},async row=>{

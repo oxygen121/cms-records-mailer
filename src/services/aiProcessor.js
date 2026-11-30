@@ -1,21 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { transcribeAudioChunk } from './whisperClient.js'
-import { parseWhisperSegments,identifySpeaker,renderTranscript } from '../utils/speakerTimeline.js'
+import {transcribeAudioChunk} from './whisperClient.js'
+import {identifySpeaker,renderTranscript} from '../utils/speakerTimeline.js'
+import {parseRawWhisperSegments,normalizeTranscriptSegments,renderReadableTranscript} from '../utils/transcriptNormalization.js'
+import {checkpointed,hash} from '../utils/aiCheckpoint.js'
 import logger from '../utils/logger.js'
-const CHUNK_DURATION_SEC=Number(process.env.AI_CHUNK_DURATION_SEC)||900
-export async function transcribeDirectoryChunks(recId,chunksDir,intervals=[]){
+const CHUNK_DURATION_SEC=Number(process.env.AI_CHUNK_DURATION_SEC)||180
+export async function transcribeDirectoryChunks(recId,chunksDir,intervals=[],{cache,progress=async()=>{}}={}){
  const files=(await fs.readdir(chunksDir)).filter(f=>/^chunk_\d+\.wav$/.test(f)).sort((a,b)=>Number(a.match(/\d+/)[0])-Number(b.match(/\d+/)[0]))
- if(!files.length)throw new Error('No audio chunks found')
+ if(!files.length)throw Error('No audio chunks found')
  const offsets=new Map()
  try{for(const line of (await fs.readFile(path.join(chunksDir,'segments.csv'),'utf8')).split(/\r?\n/)){const [name,start,end]=line.split(',');if(/^chunk_\d+\.wav$/.test(name)&&start!==''&&end!==''&&Number.isFinite(Number(start))&&Number(end)>Number(start))offsets.set(name,Number(start))}}catch{}
- const segments=[]
+ const rawSegments=[]
+ await progress('whisper',0,files.length)
  for(let i=0;i<files.length;i++){
-  logger.info('Whisper chunk '+(i+1)+'/'+files.length+' '+recId)
-  const data=await transcribeAudioChunk(path.join(chunksDir,files[i]))
-  const exact=offsets.has(files[i]);for(const s of parseWhisperSegments(data,exact?offsets.get(files[i]):i*CHUNK_DURATION_SEC))segments.push({...s,speaker:exact?identifySpeaker(s,intervals):null})
+  const file=path.join(chunksDir,files[i]),exact=offsets.has(files[i]),offset=exact?offsets.get(files[i]):i*CHUNK_DURATION_SEC
+  const key=hash(JSON.stringify(['asr-v2',i,offset,process.env.WHISPER_MODEL_NAME||'',process.env.WHISPER_API_URL||'',process.env.WHISPER_LANGUAGE||'',hash(await fs.readFile(file))]))
+  const parts=await checkpointed(cache,'whisper',key,async()=>{
+   logger.info('Whisper chunk '+(i+1)+'/'+files.length+' '+recId)
+   return parseRawWhisperSegments(await transcribeAudioChunk(file),offset)
+  })
+  for(const s of parts)rawSegments.push({...s,speaker:exact?identifySpeaker(s,intervals):null})
+  await progress('whisper',i+1,files.length)
  }
- if(!segments.length)throw new Error('Transcribed text is empty')
- return {segments,transcript:renderTranscript(segments)}
+ if(!rawSegments.length)throw Error('Transcribed text is empty')
+ const segments=normalizeTranscriptSegments(rawSegments)
+ return {rawSegments,rawTranscript:renderTranscript(rawSegments),segments,transcript:renderReadableTranscript(segments)}
 }
