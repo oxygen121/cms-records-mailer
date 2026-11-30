@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Clusters are scoped to one recording, never enrolled or compared across recordings.
+import {identifySpeaker} from './speakerTimeline.js'
 import {excludedParticipant} from './participantIdentity.js'
 const valid=t=>Number.isFinite(t?.start)&&Number.isFinite(t?.end)&&t.start>=0&&t.end>t.start&&typeof t.cluster==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(t.cluster)
 const overlap=(a,b)=>Math.max(0,Math.min(a.end,b.end)-Math.max(a.start,b.start))
@@ -49,6 +50,15 @@ export function matchClusters(data,intervals){
 export function clusterResolver(data,intervals){
  const mapped=matchClusters(data,intervals),labels=new Map(),turnIndex=indexOf(data.turns),cms=indexOf(intervals),regular=indexOf(data.regular)
  for(const t of data.turns)if(!labels.has(t.cluster))labels.set(t.cluster,'Спикер '+(labels.size+1))
+ // A single uninterrupted voice turn can have a reliable local CMS identity
+ // even before the voice has enough evidence for a recording-wide mapping.
+ const turnNames=new Map()
+ for(const turn of data.turns){
+  if(mapped.has(turn.cluster)||regular(turn).some(other=>other.cluster!==turn.cluster&&overlap(other,turn)>0))continue
+  const observations=cms(turn).filter(i=>!i.inferred&&overlap(i,turn)>0)
+  const person=identifySpeaker(turn,observations)
+  if(person)turnNames.set(turn,person)
+ }
  function resolve(s){
   if(s.timingExact===false||!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.end<=s.start)return null
   const groups=new Map()
@@ -62,6 +72,11 @@ export function clusterResolver(data,intervals){
   }
   // Never apply a mapped name where direct evidence contradicts it.
   if(p&&!cms(s).some(i=>overlap(s,i)>0&&(i.blocked||i.participantId&&i.participantId!==p.participantId))&&!regular(s).some(t=>t.cluster!==cluster&&overlap(s,t)>0))return {...p,diarized:true}
+  if(!p&&!confirmed){
+   const containing=turnIndex(s).find(t=>t.cluster===cluster&&t.start<=s.start&&t.end>=s.end)
+   const person=turnNames.get(containing)
+   if(person)return {...person,diarized:true}
+  }
   return {participantId:'voice:'+cluster,name:labels.get(cluster),anonymous:true,diarized:true}
  }
  return {resolve,clusters:labels.size,mapped:mapped.size}
