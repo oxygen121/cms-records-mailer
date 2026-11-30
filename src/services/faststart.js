@@ -37,7 +37,7 @@ async function scan(){
  return rows.sort((a,b)=>a.at-b.at)
 }
 async function freeBytes(){const s=await fs.statfs(root);return s.bavail*s.bsize}
-function touch(p){recent.set(p,Date.now())}
+function touch(p){recent.delete(p);recent.set(p,Date.now());for(const [k,t] of recent){if(Date.now()-t<grace||leases.has(k))continue;recent.delete(k)}}
 function pinned(p){return (leases.get(p)||0)>0||Date.now()-(recent.get(p)||0)<grace}
 async function remove(row){await fs.unlink(row.p);recent.delete(row.p);counters.evicted++}
 async function makeRoom(reserve){
@@ -95,7 +95,7 @@ async function run(job){
    // Temporary output already consumes disk; account for it only in the cache cap.
    const rows=await scan();const used=rows.reduce((n,r)=>n+r.size,0)
    if(used+output.size>maxBytes||await freeBytes()<minFree)throw Error('Cache limit')
-   const dest=targetFor(job.key);await fs.rename(tmp,dest);touch(dest);counters.prepared++
+   const dest=targetFor(job.key);await fs.rename(tmp,dest);counters.prepared++
   })
  }catch(e){counters.failed++;remember(job.key,'failed',60_000);console.warn('Media optimization failed: '+safeCode(e))}
  finally{if(tmp)await fs.rm(tmp,{force:true}).catch(()=>{})}
@@ -122,7 +122,7 @@ export async function playbackVariant(file){
   const result=await lock(async()=>{
    await init()
    const p=await cached(key)
-   if(p){touch(p);return {state:'ready',key}}
+   if(p){touch(p);const now=new Date();await fs.utimes(p,now,now).catch(()=>{});return {state:'ready',key}}
    await enqueue(file,s,key)
    return {state:active===key?'processing':pending.has(key)?'queued':decision(key)||'original',key:null}
   })
@@ -139,7 +139,7 @@ export async function acquireVariant(file,key){
   await init()
   const p=await cached(key)
   if(!p){counters.misses++;await enqueue(file,s,key);kick();return null}
-  counters.hits++;touch(p);leases.set(p,(leases.get(p)||0)+1)
+  counters.hits++;touch(p);const now=new Date();await fs.utimes(p,now,now).catch(()=>{});leases.set(p,(leases.get(p)||0)+1)
   let released=false
   return {file:p,release(){if(released)return;released=true;const n=(leases.get(p)||1)-1;if(n)leases.set(p,n);else leases.delete(p);touch(p)}}
  })

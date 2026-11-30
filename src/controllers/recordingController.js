@@ -3,7 +3,8 @@ import { logFileAccess } from '../utils/auditRepository.js'
 import { oidcEnabled } from '../services/oidc.js'
 import { resolveMedia } from '../cdrProcessor.js'
 import { authorized,normalizeEmail,escapeRegex } from '../utils/recordingAccess.js'
-import { optimizedMedia } from '../services/faststart.js'
+import {playbackVariant,acquireVariant} from '../services/faststart.js'
+import {sendMedia} from '../utils/mediaTransfer.js'
 import {excludedParticipant} from '../utils/participantIdentity.js'
 import {formatTimecode} from '../utils/speakerTimeline.js'
 import {participantLabels} from '../utils/speakerAttribution.js'
@@ -24,18 +25,26 @@ export async function recordingPage(req,res,next){
  const entry=await entryFor(req,res);if(!entry)return
  entry.participants=(entry.participants||[]).filter(p=>!excludedParticipant(p))
  entry.cdrParticipants=(entry.cdrParticipants||[]).filter(p=>!excludedParticipant(p))
- res.render('recording',{entry,formatTimecode,participantLabels:participantLabels(entry.participants,entry.speakerIntervals||[])})
+ let playback={state:'unavailable',key:null}
+ try{playback=await playbackVariant(await resolveMedia(entry.coSpaceId,entry.fileName))}catch{}
+ res.render('recording',{entry,playback,formatTimecode,participantLabels:participantLabels(entry.participants,entry.speakerIntervals||[])})
 }
 export async function serveRecording(req,res,next){
+ const started=performance.now()
  const entry=await entryFor(req,res);if(!entry)return
  let file;try{file=await resolveMedia(entry.coSpaceId,entry.fileName)}catch{return res.sendStatus(404)}
  const download=req.query.download==='1'
- if(!download)file=await optimizedMedia(file).catch(()=>file)
+ let lease=null
+ if(!download&&req.query.variant!==undefined){
+  lease=await acquireVariant(file,req.query.variant).catch(()=>null)
+  if(!lease){res.set('Cache-Control','private, no-store');return res.status(410).send('Версия видео недоступна. Обновите страницу записи.')}
+  file=lease.file
+ }
  res.set('Cache-Control','private, no-store');res.type('video/mp4')
  if(download)res.attachment(entry.fileName)
  const range=req.headers.range||''
  if(!range||range.startsWith('bytes=0-'))void logFileAccess({coSpaceId:entry.coSpaceId,fileName:entry.fileName,confName:entry.name,ip:req.ip,action:download?'download':'view',actor:req.session.user?.email||'local-admin'})
- res.sendFile(file,err=>{if(err)next(err)})
+ sendMedia(req,res,next,file,{source:lease?'optimized':'original',release:lease?.release,started})
 }
 export async function myRecordings(req,res){
  if(!requireLogin(req,res))return

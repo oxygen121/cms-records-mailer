@@ -27,7 +27,7 @@ import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
 import { startCmsEvents } from './src/services/cmsEvents.js'
 import { startDurableWorkers } from './src/services/durableWorkers.js'
 import { dbReady, isMongoAlive } from './src/utils/db.js'
-import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers } from './src/controllers/operationsController.js'
+import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers, clearMediaCache } from './src/controllers/operationsController.js'
 import { changeGuest, guestMedia } from './src/controllers/guestController.js'
 import webRoutes from './src/routes/webRoutes.js'
 import { beginOidc, finishOidc, oidcEnabled } from './src/services/oidc.js'
@@ -137,6 +137,7 @@ app.post('/operations/ai-settings', updateAiSettings)
 app.get('/operations/diagnostics', diagnosticsPage)
 app.post('/operations/diagnostics/smtp', checkSmtp)
 app.post('/operations/diagnostics/test-mail', testMail)
+app.post('/operations/diagnostics/media-cache/clear',clearMediaCache)
 app.get('/my-recordings', myRecordings)
 app.use('/', webRoutes)
 
