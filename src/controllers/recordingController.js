@@ -47,7 +47,7 @@ export async function serveRecording(req,res,next){
  res.set('Cache-Control','private, no-store');res.type('video/mp4')
  if(download)res.attachment(entry.fileName)
  const range=req.headers.range||''
- if(!range||range.startsWith('bytes=0-'))void logFileAccess({coSpaceId:entry.coSpaceId,fileName:entry.fileName,confName:entry.name,ip:req.ip,action:download?'download':'view',actor:req.session.user?.email||'local-admin'})
+ if(!range||range.startsWith('bytes=0-'))await logFileAccess({coSpaceId:entry.coSpaceId,fileName:entry.fileName,confName:entry.name,ip:req.ip,action:download?'download':'view',actor:req.session.user?.email||'local-admin'})
  sendMedia(req,res,next,file,{source:lease?'optimized':'original',release:lease?.release,started})
 }
 export async function myRecordings(req,res){

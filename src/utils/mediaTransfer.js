@@ -1,4 +1,4 @@
-import logger from './logger.js'
+const logger=Object.fromEntries(['info','warn','error'].map(level=>[level,message=>{void import('./logger.js').then(m=>m.default[level](message)).catch(()=>console[level](message))}]))
 // SPDX-License-Identifier: Apache-2.0
 const disconnectCodes=new Set(['EPIPE','ECONNRESET','ECONNABORTED','ERR_STREAM_PREMATURE_CLOSE'])
 export function clientDisconnected(err,req,res){

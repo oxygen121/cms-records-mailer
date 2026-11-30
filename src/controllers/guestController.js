@@ -30,6 +30,6 @@ export async function guestMedia(req,res,next){
  let file;try{file=await resolveMedia(entry.coSpaceId,entry.fileName)}catch{return res.sendStatus(404)}
  res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'});res.type('video/mp4')
  if(req.query.download==='1')res.attachment(entry.fileName)
- if(!req.headers.range||req.headers.range.startsWith('bytes=0-'))void logFileAccess({coSpaceId:entry.coSpaceId,fileName:entry.fileName,confName:entry.name,ip:req.ip,action:req.query.download==='1'?'download':'view',actor:'guest'})
+ if(!req.headers.range||req.headers.range.startsWith('bytes=0-'))await logFileAccess({coSpaceId:entry.coSpaceId,fileName:entry.fileName,confName:entry.name,ip:req.ip,action:req.query.download==='1'?'download':'view',actor:'guest'})
  sendMedia(req,res,next,file,{started})
 }

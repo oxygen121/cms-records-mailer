@@ -15,7 +15,6 @@ mkdir -p "$tmp/spaces/11111111-1111-1111-1111-111111111111" certs
 chmod 755 "$tmp/spaces/11111111-1111-1111-1111-111111111111"
 chmod 755 "$tmp" "$tmp/spaces"
 cp .env.example .env
-printf '\nRETENTION_PHYSICAL_DELETE=true\nRETENTION_RW_SPACES_PATH=%s\n' "$tmp/spaces" >> .env
 sed -i -e 's|^FASTSTART_ENABLED=.*|FASTSTART_ENABLED=true|' -e 's|^FASTSTART_CACHE_MAX_GB=.*|FASTSTART_CACHE_MAX_GB=0.25|' -e 's|^FASTSTART_MIN_FREE_GB=.*|FASTSTART_MIN_FREE_GB=0.01|' .env
 sed -i \
   -e "s|^NFS_SPACES_PATH=.*|NFS_SPACES_PATH=$tmp/spaces|" \
@@ -35,7 +34,7 @@ base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.1.0-rc.8' "$tmp/login.html"
+grep -q 'class="version-label">v1.1.0-rc.9' "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
@@ -44,7 +43,7 @@ for page in / /archive /audit /my-recordings /operations/queues /operations/diag
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.1.0-rc.8' "$tmp/page.html"
+  grep -q 'class="version-label">v1.1.0-rc.9' "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
@@ -114,7 +113,7 @@ echo 'Media Range, remux, cache eviction and original download OK'
 # Retention: only disposable fixture and database.
 ret="$base/operations/retention"
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$ret")" = 403
-test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'videoDays=90&aiDays=365&archiveDays=365&checkpointDays=30&eventDays=30&auditDays=180&lockNew=1&confirm=1' "$ret")" = 303
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'aiDays=365&archiveDays=365&checkpointDays=30&eventDays=30&auditDays=180&lockNew=1&confirm=1' "$ret")" = 303
 docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
 db.history.insertOne({id:'ci-delete-ai',name:'CI delete AI',timestamp:new Date(),isLocked:false,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',transcript:'secret test',summary:'test summary',rawTranscriptSegments:[{text:'secret'}]})
 db.history.insertOne({id:'ci-locked',name:'CI locked',timestamp:new Date(),isLocked:true,aiStatus:'done',mailStatus:'skipped',summary:'protected'})
@@ -129,33 +128,38 @@ for i in $(seq 1 35);do
 done
 curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-delete-ai" > "$tmp/ai-deleted.html"
 ! grep -q 'secret test' "$tmp/ai-deleted.html"
-# Test physical deletion using a separate file and writable fixture directory.
-cp "$fixture" "$tmp/spaces/11111111-1111-1111-1111-111111111111/delete.mp4"
-touch -d '2 days ago' "$tmp/spaces/11111111-1111-1111-1111-111111111111/delete.mp4"
-chmod 777 "$tmp/spaces/11111111-1111-1111-1111-111111111111"
+# Delete only portal data. Original must remain byte-identical.
+original="$tmp/spaces/11111111-1111-1111-1111-111111111111/keep-original.mp4"
+cp "$fixture" "$original"
 docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
-db.history.insertOne({id:'ci-delete-video',name:'CI delete video',coSpaceId:'11111111-1111-1111-1111-111111111111',fileName:'delete.mp4',timestamp:new Date(),isLocked:false,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',summary:'retained summary'})
+db.history.insertOne({id:'ci-delete-full',name:'CI private conference',coSpaceId:'11111111-1111-1111-1111-111111111111',fileName:'keep-original.mp4',timestamp:new Date(),isLocked:false,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',summary:'private summary'})
 JS
-test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'kind=video&confirm=1' "$ret/ci-delete-video/delete")" = 200
-docker compose -f compose.yaml -f compose.retention.yaml up -d --no-deps retention
-for i in $(seq 1 40);do
- code="$(curl -ksS -b "$tmp/cookies" -o "$tmp/video-deleted.html" -w '%{http_code}' "$base/recordings/ci-delete-video")"
- if [ "$code" = 200 ] && grep -q 'retained summary' "$tmp/video-deleted.html" && grep -q 'Видео удалено' "$tmp/video-deleted.html";then break;fi
- sleep 1
-done
-test ! -e "$tmp/spaces/11111111-1111-1111-1111-111111111111/delete.mp4"
-test -f "$fixture"
-grep -q 'retained summary' "$tmp/video-deleted.html"
-grep -q 'Видео удалено' "$tmp/video-deleted.html"
-test "$(curl -ksS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/recordings/ci-delete-video/media")" = 410
-test "$(curl -ksS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/spaces/11111111-1111-1111-1111-111111111111/delete.mp4")" = 404
-test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'kind=full&confirm=1' "$ret/ci-delete-video/delete")" = 200
+curl -ksSf -b "$tmp/cookies" "$ret/ci-delete-full/delete" > "$tmp/delete.html"
+grep -q 'Конференция полностью (только в CMS Records)' "$tmp/delete.html"
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'kind=video&confirm=1' "$ret/ci-delete-full/delete")" = 400
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'kind=full&confirm=1' "$ret/ci-delete-full/delete")" = 200
 for i in $(seq 1 35);do
- if [ "$(curl -ksS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/recordings/ci-delete-video")" = 404 ];then break;fi
+ if [ "$(curl -ksS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/recordings/ci-delete-full")" = 404 ];then break;fi
  sleep 1
 done
-test "$(curl -ksS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/recordings/ci-delete-video")" = 404
-echo 'Retention authorization, locked record, AI cleanup, physical deletion and retained documents OK'
+test "$(curl -ksS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/recordings/ci-delete-full")" = 404
+test "$(curl -ksS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/spaces/11111111-1111-1111-1111-111111111111/keep-original.mp4")" = 404
+cmp "$original" "$fixture"
+docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
+const r=db.history.findOne({id:'ci-delete-full'})
+if(!r.deletedAt||!r.sourceKey||r.name||r.summary||r.fileName||r.coSpaceId)quit(1)
+JS
+# Russian UI ignores browser and old cookies; log viewer is admin only.
+curl -ksSf -b "$tmp/cookies" -H 'Accept-Language: en-US' "$base/operations/diagnostics" > "$tmp/diag-ru.html"
+grep -q 'Журнал приложения' "$tmp/diag-ru.html"
+grep -q 'Компоненты' "$tmp/diag-ru.html"
+! grep -q 'language-menu' "$tmp/diag-ru.html"
+test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics/logs")" = 403
+docker compose exec -T app sh -c 'printf "\n2026-01-01 00:00:00 [error]: RC9 smoke log password=%s\n" "$WEB_ADMIN_PASS" >> /app/logs/app.log'
+curl -ksSf -b "$tmp/cookies" "$base/operations/diagnostics/logs?level=error&q=RC9%20smoke&limit=100" > "$tmp/logs.json"
+grep -q 'RC9 smoke log' "$tmp/logs.json"
+! grep -q 'change-me' "$tmp/logs.json"
+echo 'Portal-only deletion, original preservation, Russian UI and log authorization OK'
 # Test real HTTP client against a local mock, not production AI or audio.
 docker compose exec -T app node --input-type=module - <<'JS'
 import assert from 'node:assert/strict'
