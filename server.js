@@ -7,6 +7,8 @@
  */
 
 import 'dotenv/config'
+import {readFileSync} from 'node:fs'
+const appVersion=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version
 import './src/utils/tlsDispatcher.js'
 import path from 'path'
 import express from 'express'
@@ -87,6 +89,7 @@ app.use((req, res, next) => {
   res.locals.isAdmin = Boolean(req.session.isAdmin)
   res.locals.currentPath = req.path
   res.locals.brandName = process.env.PORTAL_NAME || 'CMS Records'
+  res.locals.appVersion=appVersion
   res.locals.guestEnabled = process.env.GUEST_LINKS_ENABLED==='true'
   res.locals.aiEnabled = process.env.AI_ENABLED==='true'
   if(req.session.user || req.session.isAdmin) res.set('Cache-Control','private, no-store')

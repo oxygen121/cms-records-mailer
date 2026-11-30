@@ -8,15 +8,15 @@
 <% layout('./layouts/main') %>
 
 <!-- Page header and back-to-dashboard navigation -->
-<div class="mb-5 flex items-center justify-between">
-  <h1 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2"><i class="fa-solid fa-shield-halved text-sky-500"></i><%= it.t('audit.title') %></h1>
+<div class="page-heading">
+  <div><div class="eyebrow">БЕЗОПАСНОСТЬ</div><h1><%= it.t('audit.title') %></h1><p class="muted">История просмотров и скачиваний записей.</p></div>
   <a href="/" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"> <i class="fa-solid fa-arrow-left mr-1.5"></i><%= it.t('audit.back') %> </a>
 </div>
 
 <!-- Paginated access audit log table -->
-<div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
+<div class="panel data-panel">
   <div class="overflow-x-auto">
-    <table class="w-full text-left border-collapse text-sm">
+    <table class="ops-table admin-table">
       <thead class="bg-slate-50/80 dark:bg-slate-950/50 text-xs uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800">
         <tr>
           <th class="px-4 py-3 font-semibold w-1/5"><%= it.t('audit.colDate') %></th>

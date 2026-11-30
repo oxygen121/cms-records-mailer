@@ -5,17 +5,17 @@
 
   SPDX-License-Identifier: Apache-2.0
 -->
-<div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-xs p-5">
+<div class="panel infrastructure-panel">
   <!-- Panel header with live active recordings counter -->
   <div class="flex items-center justify-between mb-4">
-    <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider"><i class="fa-solid fa-server text-blue-500 mr-1.5"></i><%= it.t('infra.title') %></h2>
+    <h2 class="section-title"><i class="fa-solid fa-server text-blue-500 mr-1.5"></i><%= it.t('infra.title') %></h2>
     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400"> <%= it.t('infra.active') %>: <span id="active-count"><%= (it.recordings && it.recordings.length) || 0 %></span> </span>
   </div>
 
   <!-- Infrastructure server cards (updated dynamically via Socket.IO) -->
   <div id="servers-container" class="space-y-2.5">
     <% it.servers.forEach(srv => { %>
-    <div class="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800/80" id="card-<%= srv.id %>">
+    <div class="infra-node" id="card-<%= srv.id %>">
       <div class="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate mb-2"><i class="fa-solid fa-server text-slate-400 mr-1.5"></i><%= srv.name %></div>
       <div class="flex flex-wrap gap-1.5" id="services-container-<%= srv.id %>">
         <!-- Database replication / local MongoDB status badge -->
@@ -48,3 +48,5 @@
     <% }) %>
   </div>
 </div>
+
+<% if(it.aiHealth?.enabled){ %><section class="panel"><h2 class="section-title">AI-сервисы</h2><div class="service-line"><span id="nav-whisper-dot" class="w-1.5 h-1.5 rounded-full <%= it.aiHealth.whisper.online?'bg-emerald-500':'bg-rose-500' %>"></span><span>Whisper</span><small id="nav-whisper-model"><%= it.aiHealth.whisper.model %></small></div><div class="service-line"><span id="nav-llama-dot" class="w-1.5 h-1.5 rounded-full <%= it.aiHealth.llama.online?'bg-emerald-500':'bg-rose-500' %>"></span><span>Llama</span><small id="nav-llama-model"><%= it.aiHealth.llama.model %></small></div></section><% } %>

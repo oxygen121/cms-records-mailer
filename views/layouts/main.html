@@ -10,12 +10,12 @@
   <head>
     <%~ include('../partials/head', it) %>
   </head>
-  <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-blue-500 selection:text-white transition-colors duration-200">
+  <body class="portal admin-page">
     <!-- Top navigation bar and infrastructure status header -->
-    <%~ include('../partials/navbar', it) %>
+    <%~ include('../partials/portal-header', it) %>
 
     <!-- Primary page content injected by child views -->
-    <main class="flex-1 w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <main id="main-content" class="portal-main admin-main">
       <%~ it.body %>
     </main>
 

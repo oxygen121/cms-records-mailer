@@ -8,8 +8,8 @@
 <% layout('./layouts/main') %>
 
 <!-- Page header and archive search form -->
-<div class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-  <h1 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2"><i class="fa-solid fa-box-archive text-blue-500"></i><%= it.t('history.archiveTitle') %></h1>
+<div class="page-heading">
+  <div><div class="eyebrow">УПРАВЛЕНИЕ ЗАПИСЯМИ</div><h1><%= it.t('history.archiveTitle') %></h1><p class="muted">История записей, уведомления и сроки хранения.</p></div>
 
   <form action="/archive" method="GET" class="flex items-center gap-2 w-full sm:w-96">
     <input
@@ -24,9 +24,9 @@
 </div>
 
 <!-- Paginated recordings archive table -->
-<div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-xs overflow-hidden">
+<div class="panel data-panel">
   <div class="overflow-x-auto">
-    <table class="w-full text-left border-collapse text-sm">
+    <table class="ops-table admin-table">
       <thead class="bg-slate-50/80 dark:bg-slate-950/50 text-xs uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800">
         <tr>
           <th class="px-4 py-3 font-semibold"><%= it.t('history.colTime') %></th>
