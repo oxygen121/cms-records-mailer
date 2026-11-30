@@ -1,7 +1,7 @@
-name: Diarization preview release
+name: Stable release
 on:
   push:
-    branches: [release/1.2.0-beta.1]
+    branches: [release/1.2.0]
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: docker build -t cms-pyannote-ci diarization
-      - run: docker run --rm --entrypoint python cms-pyannote-ci -c 'import torch; from pyannote.audio import Pipeline; assert not torch.cuda.is_available(); print(torch.__version__)'
+      - run: docker run --rm --entrypoint python cms-pyannote-ci -c 'open("/service/server.py", "rb").close(); import torch; from pyannote.audio import Pipeline; assert not torch.cuda.is_available(); print(torch.__version__)'
   publish:
     needs: [verify, pyannote-image]
     runs-on: ubuntu-latest
@@ -32,6 +32,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - run: gh release create v1.2.0-beta.1 --target "$GITHUB_SHA" --prerelease --title "CMS Records 1.2.0 beta 1" --notes-file RELEASE_NOTES.md
+      - run: gh release create v1.2.0 --target "$GITHUB_SHA" --latest --title "CMS Records 1.2.0" --notes-file RELEASE_NOTES.md
         env:
           GH_TOKEN: ${{ github.token }}
