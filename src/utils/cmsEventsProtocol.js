@@ -41,7 +41,7 @@ export function applyRosterUpdates(previous,updates){
 export function rosterSnapshot(roster,count){
  const list=[...roster.values()]
  // Incomplete initial snapshots and unknown activeSpeaker flags cannot establish a speaker.
- const complete=Number.isInteger(count)&&count===list.length&&list.every(p=>p.state&&typeof p.activeSpeaker==='boolean')
+ const complete=Number.isInteger(count)&&count===list.length&&list.every(p=>['connected','initial','ringing','onHold'].includes(p.state)&&(excludedParticipant(p)||p.state!=='connected'||typeof p.activeSpeaker==='boolean'))
  const participants=list.filter(p=>p.state==='connected').map(p=>({participantId:p.participantId,name:p.name||p.uri||'Неизвестный участник',...(p.uri?{uri:p.uri}:{})}))
  const active=list.filter(p=>p.activeSpeaker===true&&!excludedParticipant(p))
  const identities=new Set(active.map(identityKey))
@@ -52,8 +52,8 @@ export function rosterSnapshot(roster,count){
  return {complete,participants,speaker,speakerState}
 }
 export function closedSample(previous,until,maxGap=20000){
- if(!previous||!previous.complete||!Number.isFinite(until)||until<=previous.at||until-previous.at>maxGap)return null
- return {from:new Date(previous.at),to:new Date(until),participants:previous.participants,speaker:previous.speaker,speakerState:previous.speakerState}
+ if(!previous||!Number.isFinite(until)||until<=previous.at||until-previous.at>maxGap)return null
+ return {from:new Date(previous.at),to:new Date(until),participants:previous.complete?previous.participants:[],speaker:previous.complete?previous.speaker:null,complete:previous.complete,speakerState:previous.complete?previous.speakerState:'unresolved'}
 }
 export function chooseRosters(nodes,existing,activeIds,now){
  const candidates=new Map()

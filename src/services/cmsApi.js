@@ -35,14 +35,9 @@ export async function getUserDetails(owner){
    const {users}=await request(origin,'users?filter='+encodeURIComponent(owner))
    const list=[users?.user].flat().filter(Boolean)
    // Do not select the first partial match: this controls recording ACL and mail.
-   if(Number(users?.total)>list.length||list.length>20)continue
-   const matches=[]
-   for(const candidate of list){
-    if(!spaceId(candidate.id))continue
-    const {user}=await request(origin,'users/'+encodeURIComponent(candidate.id))
-    const email=exactUserEmail(owner,user)
-    if(email)matches.push({email,userJid:user.userJid||null,displayName:cleanMetadata(user.name)||null})
-   }
+   if(Number(users?.total)>list.length||list.length>8||list.some(c=>!spaceId(c.id)))continue
+   const details=await Promise.all(list.map(c=>request(origin,'users/'+encodeURIComponent(c.id))))
+   const matches=details.flatMap(({user})=>{const email=exactUserEmail(owner,user);return email?[{email,userJid:user.userJid||null,displayName:cleanMetadata(user.name)||null}]:[]})
    if(matches.length===1)return matches[0]
    if(matches.length>1)return null
   }catch{}

@@ -32,6 +32,7 @@ export async function recordingPage(req,res,next){
  const entry=await entryFor(req,res);if(!entry)return
  entry.participants=(entry.participants||[]).filter(p=>!excludedParticipant(p))
  entry.cdrParticipants=(entry.cdrParticipants||[]).filter(p=>!excludedParticipant(p))
+ entry.transcript=recordingTranscript(entry)
  let playback={state:'unavailable',key:null}
  if(!entry.videoDeletedAt)try{playback=await playbackVariant(await resolveMedia(entry.coSpaceId,entry.fileName))}catch{}
  res.render('recording',{entry,playback,summaryHtml:renderMeetingMarkdown(entry.summary),formatTimecode,participantLabels:participantLabels(entry.participants,entry.speakerIntervals||[])})

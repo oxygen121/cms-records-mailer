@@ -66,7 +66,7 @@ export function normalizeSamples(rows,recordingStart,recordingEnd,offset=0){
   const people=(row.participants||[]).filter(p=>p.participantId&&!excludedParticipant(p))
   const speakerRow=people.find(p=>p.participantId===row.speaker?.participantId)
   const speaker=speakerRow&&!excludedParticipant(row.speaker)?{...row.speaker,...(speakerRow.uri?{uri:speakerRow.uri}:{})}:null
-  const sample={people,speaker,key:speaker?identityKey(speaker):null,blocked:['conflict','unresolved'].includes(row.speakerState)}
+  const sample={people,speaker,key:speaker?identityKey(speaker):null,complete:row.complete!==false,blocked:row.complete===false||['conflict','unresolved'].includes(row.speakerState)}
   edges.push({at:start,add:true,sample},{at:end,add:false,sample})
  }
  edges.sort((a,b)=>a.at-b.at)
@@ -80,8 +80,8 @@ export function normalizeSamples(rows,recordingStart,recordingEnd,offset=0){
  function consume(start,end){
   if(!active.size||end<=start)return
   if(active.size>8){push(start,end,{participantId:null,name:null,blocked:true});return}
-  observedSeconds+=end-start
   const samples=[...active],keys=new Set(samples.map(s=>s.key))
+  if(samples.some(s=>s.complete))observedSeconds+=end-start
   const blocked=samples.some(s=>s.blocked)||keys.size>1
   const speaker=!blocked&&keys.size===1&&samples[0].key?samples[0].speaker:null
   const key=speaker?identityKey(speaker):null

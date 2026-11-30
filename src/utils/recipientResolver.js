@@ -3,21 +3,23 @@
  * @license Apache-2.0
  */
 import {getConferenceDetails,getUserDetails} from '../services/cmsApi.js'
-import {mergeMetadata} from './conferenceMetadata.js'
+import {mergeMetadata,spaceId} from './conferenceMetadata.js'
 import {normalizeEmail} from './recordingAccess.js'
 export function getAdminEmails(){return [...new Set((process.env.SMTP_ADMINS||'').split(',').map(normalizeEmail).filter(Boolean))]}
-export async function captureConference(id){
+export async function captureConference(id,onSpace=async()=>{}){
  const data=await getConferenceDetails(id)
- const user=data.owner?await getUserDetails(data.owner):null
- return {name:data.name||null,ownerEmail:user?.email||null,ownerName:user?.displayName||data.ownerName||null,available:data.available,capturedAt:new Date()}
+ const snapshot={spaceId:spaceId(id),name:data.name||null,ownerJid:data.owner||null,ownerEmail:null,ownerName:data.ownerName||null,available:data.available,capturedAt:new Date()}
+ if(snapshot.available)await onSpace(snapshot)
+ const user=snapshot.ownerJid?await getUserDetails(snapshot.ownerJid):null
+ return {...snapshot,ownerEmail:user?.email||null,ownerName:user?.displayName||snapshot.ownerName}
 }
 export async function resolveRecordingRecipient(coSpaceId,{cdr={},snapshot=null}={}){
- let captured=snapshot
- if(!captured?.available||!captured.ownerEmail){
-  const fresh=await captureConference(coSpaceId)
-  if(fresh.available)captured={...fresh,name:fresh.name||captured?.name,ownerEmail:fresh.ownerEmail||captured?.ownerEmail,ownerName:fresh.ownerName||captured?.ownerName}
-  else captured=captured||fresh
+ let captured=snapshot?.spaceId===spaceId(coSpaceId)?snapshot:null
+ if(captured?.available&&captured.ownerJid&&!captured.ownerEmail){
+  const user=await getUserDetails(captured.ownerJid)
+  if(user)captured={...captured,ownerEmail:user.email,ownerName:user.displayName||captured.ownerName}
  }
+ if(!captured?.available){captured=await captureConference(coSpaceId)}
  const metadata=mergeMetadata(cdr,captured||{})
  const recipient=metadata.ownerEmail||getAdminEmails()
  return {confName:metadata.name,recipient,userName:metadata.ownerName||'Коллега',ownerMissing:!metadata.ownerEmail,metadata,snapshot:captured}

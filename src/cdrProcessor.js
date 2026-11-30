@@ -29,7 +29,8 @@ async function earlyMetadata(io){
   const cdr=validCallId(row.callId)?await calls().findOne({_id:row.callId}):null
   const pathId=parseCdrPath(row.rawPath).coSpaceId
   const id=cdr?.callType==='adHoc'?null:spaceId(cdr?.coSpaceId)||spaceId(pathId)
-  const snapshot=await captureConference(id)
+  const persist=async snapshot=>{await events().updateOne({_id:row._id,status:{$in:['active','pending','processing']}},{$set:{metadataSnapshot:snapshot}})}
+  const snapshot=await captureConference(id,persist)
   await events().updateOne({_id:row._id,status:{$in:['active','pending','processing']}},{$set:{metadataAttempted:true,metadataSnapshot:snapshot}})
   const active=recordingsCache.get(row._id)
   if(active){active.name=cdr?.callName||snapshot.name||active.name;active.owner=cdr?.ownerName||snapshot.ownerName||active.owner;io?.emit('update_active',Array.from(recordingsCache.entries()))}
@@ -114,7 +115,10 @@ async function tick(io) {
 export async function startCdrWorker(io) {
   await dbReady
   await events().updateMany({status:'processing'},{$set:{status:'pending',nextAttempt:new Date()}})
-  for await(const row of events().find({status:'active',rawPath:{$exists:true},ended:{$exists:false}})) recordingsCache.set(row._id,{callId:row.callId,path:row.rawPath,name:row.metadataSnapshot?.name||'Запись конференции',owner:row.metadataSnapshot?.ownerName||'Не определён',startTime:row.started?.getTime()})
+  for await(const row of events().find({status:'active',rawPath:{$exists:true},ended:{$exists:false}})){
+    const cdr=validCallId(row.callId)?await calls().findOne({_id:row.callId}):null
+    recordingsCache.set(row._id,{callId:row.callId,path:row.rawPath,name:cdr?.callName||row.metadataSnapshot?.name||'Запись конференции',owner:cdr?.ownerName||row.metadataSnapshot?.ownerName||'Не определён',startTime:row.started?.getTime()})
+  }
   setInterval(()=>void earlyMetadata(io),5000)
   void earlyMetadata(io)
   setInterval(()=>void tick(io),5000)

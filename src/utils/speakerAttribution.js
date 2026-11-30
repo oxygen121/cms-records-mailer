@@ -30,7 +30,15 @@ export function attributeTranscript(raw,intervals,participants=[]){
  }
  const segments=normalizeTranscriptSegments(atoms,{maxSeconds:30,maxChars:420,maxGap:1.5})
  const assigned=atoms.filter(s=>s.speaker).length
+ const unknown={timing:0,conflict:0,coverage:0,noObservation:0}
+ for(const a of atoms.filter(s=>!s.speaker)){
+  if(a.timingExact===false||!Number.isFinite(a.start)||!Number.isFinite(a.end)||a.end<=a.start){unknown.timing++;continue}
+  const overlap=evidence.filter(i=>i.start<a.end&&i.end>a.start)
+  if(overlap.some(i=>i.blocked)||new Set(overlap.map(i=>i.participantId).filter(Boolean)).size>1)unknown.conflict++
+  else if(overlap.length)unknown.coverage++
+  else unknown.noObservation++
+ }
  const inferred=atoms.filter(s=>s.speaker?.inferred).length
  const timed=atoms.filter(s=>Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.end>s.start&&s.timingExact!==false).length
- return {segments,transcript:renderReadableTranscript(segments),speakerAttribution:{version:2,totalUnits:atoms.length,timedUnits:timed,assignedUnits:assigned,inferredUnits:inferred,directUnits:assigned-inferred,percent:atoms.length?Math.round(100*assigned/atoms.length):0,hasTokenTiming:raw.some(s=>s.timedUnits?.length>1),legacyTiming:raw.some(s=>s.timingExact===undefined),intervalCount:intervals.filter(i=>i.participantId&&!i.blocked).length}}
+ return {segments,transcript:renderReadableTranscript(segments),speakerAttribution:{version:2,totalUnits:atoms.length,timedUnits:timed,assignedUnits:assigned,inferredUnits:inferred,directUnits:assigned-inferred,unknown,percent:atoms.length?Math.round(100*assigned/atoms.length):0,hasTokenTiming:raw.some(s=>s.timedUnits?.length>1),legacyTiming:raw.some(s=>s.timingExact===undefined),intervalCount:intervals.filter(i=>i.participantId&&!i.blocked).length}}
 }
