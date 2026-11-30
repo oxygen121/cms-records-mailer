@@ -93,6 +93,7 @@ export function handleLockStatusUpdate(data) {
   const btn = document.getElementById(`lock-btn-${data.id}`)
   const icon = document.getElementById(`lock-icon-${data.id}`)
   if (!btn || !icon) return
+  const label=document.getElementById('retention-label-'+data.id);if(label)label.textContent=data.isLocked?'Защищена':'Снята защита · обновите страницу'
 
   if (data.isLocked) {
     btn.className = 'p-2 rounded-lg border transition-colors cursor-pointer text-rose-600 bg-rose-50 border-rose-200 dark:text-rose-400 dark:bg-rose-500/10 dark:border-rose-500/30'

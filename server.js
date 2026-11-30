@@ -29,6 +29,7 @@ import { startDurableWorkers } from './src/services/durableWorkers.js'
 import {startMediaMaintenance} from './src/services/faststart.js'
 import {loadRetention} from './src/services/retentionSettings.js'
 import {startRetention} from './src/services/retention.js'
+import {retentionPage,updateRetention,deletionPage,deleteRecords,recoverJob,bulkProtection} from './src/controllers/retentionController.js'
 import { dbReady, isMongoAlive,getHistoryCollection } from './src/utils/db.js'
 import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers, clearMediaCache } from './src/controllers/operationsController.js'
 import { changeGuest, guestMedia } from './src/controllers/guestController.js'
@@ -129,6 +130,13 @@ app.get('/operations/diagnostics', diagnosticsPage)
 app.post('/operations/diagnostics/smtp', checkSmtp)
 app.post('/operations/diagnostics/test-mail', testMail)
 app.post('/operations/diagnostics/media-cache/clear',clearMediaCache)
+app.get('/operations/retention',retentionPage)
+app.post('/operations/retention',updateRetention)
+app.get('/operations/retention/:id/delete',deletionPage)
+app.post('/operations/retention/:id/delete',deleteRecords)
+app.post('/operations/retention/:id/recover',recoverJob)
+app.post('/operations/retention/bulk-delete',deleteRecords)
+app.post('/operations/retention/bulk-protection',bulkProtection)
 app.get('/my-recordings', myRecordings)
 app.use('/', webRoutes)
 

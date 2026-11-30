@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { dbReady,mongoClient,getHistoryCollection,saveToArchive } from '../src/utils/db.js'
+import {loadRetention} from '../src/services/retentionSettings.js'
 const apply=process.argv.includes('--apply')
 const root=process.env.RECORDER_STORAGE_PATH || '/mnt/records/spaces/'
 const host=(process.env.RECORDER_STORAGE_SERVER || 'localhost').replace(/^https:\/\//,'').replace(/\/$/,'')
@@ -10,6 +11,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 let count=0
 try {
  await dbReady
+ await loadRetention()
  for(const room of await fs.readdir(root,{withFileTypes:true})) {
   if(!room.isDirectory()||!uuid.test(room.name))continue
   for(const file of await fs.readdir(path.join(root,room.name),{withFileTypes:true})) {
