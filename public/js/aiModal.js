@@ -49,6 +49,7 @@ export async function openAiModal(recId) {
     rawSummary=typeof data.summary==='string'?data.summary:''
     if(rawSummary){summaryEl.innerHTML=renderMeetingMarkdown(rawSummary);raw.textContent=rawSummary;toggle.hidden=false}else summaryEl.textContent=window.t('aiModal.noSummary')
     transcriptEl.textContent = data.transcript || window.t('aiModal.noTranscript')
+    switchAiTab(currentAiTab)
   } catch (err) {
     if(version===requestVersion)summaryEl.textContent = window.t('aiModal.loadError', { err: err.message })
   }

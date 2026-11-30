@@ -34,7 +34,7 @@ base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.1.0' "$tmp/login.html"
+grep -q 'class="version-label">v1.1.1' "$tmp/login.html"
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/login" >/dev/null
@@ -43,7 +43,7 @@ for page in / /archive /audit /my-recordings /operations/queues /operations/diag
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.1.0' "$tmp/page.html"
+  grep -q 'class="version-label">v1.1.1' "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
@@ -74,6 +74,27 @@ grep -q 'Иван (подключение 2)' "$tmp/speakers.html"
 grep -q '100% фрагментов' "$tmp/speakers.html"
 grep -q 'Атрибуция обновлена после генерации протокола' "$tmp/speakers.html"
 test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d 'kind=aiMail' "$base/operations/queues/ci-speakers/retry")" = 409
+# Render existing Markdown without regenerating AI. Preserve raw exports.
+docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
+db.history.insertOne({id:'ci-minutes',name:'CI minutes',timestamp:new Date(),time:'30.11.2026',duration:'00:05:00',isLocked:true,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',summary:'## Протокол\n\n**1. Решения:**\n* Важный **текст**\n* <img src=x onerror=alert(1)>\n\n**2. Поручения:**\n3. Проверить\n4. Согласовать',transcript:'Исходная расшифровка'})
+JS
+curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-minutes" > "$tmp/minutes.html"
+grep -Fq '<h3>Протокол</h3>' "$tmp/minutes.html"
+grep -Fq '<h4>1. Решения:</h4>' "$tmp/minutes.html"
+grep -Fq '<li>Важный <strong>текст</strong></li>' "$tmp/minutes.html"
+grep -Fq '&lt;img src=x onerror=alert(1)&gt;' "$tmp/minutes.html"
+! grep -Fq '<img src=x onerror=alert(1)>' "$tmp/minutes.html"
+grep -Fq '<ol start="3">' "$tmp/minutes.html"
+grep -Fq 'id="minutes-raw"' "$tmp/minutes.html"
+grep -Fq 'data-minutes-mode="formatted"' "$tmp/minutes.html"
+grep -Fq 'id="minutes-expand"' "$tmp/minutes.html"
+curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-minutes/export/summary.txt" > "$tmp/minutes.txt"
+grep -Fxq '**1. Решения:**' "$tmp/minutes.txt"
+grep -Fxq '* <img src=x onerror=alert(1)>' "$tmp/minutes.txt"
+curl -ksSf -b "$tmp/cookies" "$base/api/record-ai/ci-minutes" | grep -Fq '**1. Решения:**'
+curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-minutes/export/summary.docx" > "$tmp/minutes.docx"
+test "$(head -c 2 "$tmp/minutes.docx")" = PK
+echo 'Meeting document rendering, escaping, raw API and exports OK'
 # Actual FFmpeg fixture on read-only recording bind; generate to host via stdout.
 fixture="$tmp/spaces/11111111-1111-1111-1111-111111111111/sample.mp4"
 docker compose exec -T app ffmpeg -nostdin -v error -f lavfi -i 'testsrc2=size=160x90:rate=15' -f lavfi -i 'sine=frequency=440:sample_rate=48000' -t 3 -c:v libx264 -pix_fmt yuv420p -g 15 -c:a aac -movflags +empty_moov+frag_keyframe -f mp4 pipe:1 > "$fixture"

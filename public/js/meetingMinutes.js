@@ -30,6 +30,7 @@
    try{await navigator.clipboard.writeText(mode==='raw'?raw.textContent:formatted.innerText);state.textContent='Скопировано'}
    catch{state.textContent='Не удалось скопировать. Выделите текст вручную.'}
   })
+  if(document.fonts?.ready)document.fonts.ready.then(update)
   window.addEventListener('resize',update)
   update()
  }

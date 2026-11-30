@@ -1,7 +1,7 @@
 name: Stable release
 on:
   push:
-    branches: [release/1.1.0]
+    branches: [release/1.1.1]
 permissions:
   contents: read
 jobs:
@@ -30,6 +30,6 @@ jobs:
           git fetch origin main
           git merge-base --is-ancestor origin/main HEAD
           git push origin HEAD:main
-      - run: gh release create v1.1.0 --target "$GITHUB_SHA" --latest --title "CMS Records 1.1.0" --notes-file RELEASE_NOTES.md
+      - run: gh release create v1.1.1 --target "$GITHUB_SHA" --latest --title "CMS Records 1.1.1" --notes-file RELEASE_NOTES.md
         env:
           GH_TOKEN: ${{ github.token }}

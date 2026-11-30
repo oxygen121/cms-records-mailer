@@ -27,7 +27,7 @@ export function renderMeetingMarkdown(value){
  for(const raw of String(value??'').split(/\r?\n/)){
   const s=raw.trim()
   if(!s){flush();closeList();continue}
-  const heading=s.match(/^#{1,6}\s+(.+?)\s*#*$/)
+  const heading=s.match(/^#{1,6}\s+(.+?)(?:\s+#+)?$/)
   const boldHeading=s.match(/^\*\*(.+?)\*\*:?$/)
   const strongTitle=boldHeading&&(/^\d+[.)]\s+/.test(boldHeading[1])||/[:：]$/.test(boldHeading[1])||/^\*\*.+\*\*:$/.test(s))
   if(heading||strongTitle){
