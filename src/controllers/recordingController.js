@@ -62,7 +62,7 @@ export async function myRecordings(req,res){
  const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,100):''
  if(q)filter.name={$regex:escapeRegex(q),$options:'i'}
  const page=Math.max(1,Math.min(10000,parseInt(req.query.page,10)||1))
- const [entries,total]=await Promise.all([db.find(filter,{projection:{id:1,name:1,duration:1,time:1,aiStatus:1,fileSize:1,videoDeletedAt:1}}).sort({timestamp:-1}).skip((page-1)*24).limit(24).toArray(),db.countDocuments(filter)])
+ const [entries,total]=await Promise.all([db.find(filter,{projection:{id:1,name:1,duration:1,time:1,aiStatus:1,fileSize:1,videoDeletedAt:1,hasSummary:{$and:[{$eq:[{$type:'$summary'},'string']},{$ne:['$summary','']},{$eq:[{$ifNull:['$aiDeletedAt',null]},null]}]}}}).sort({timestamp:-1}).skip((page-1)*24).limit(24).toArray(),db.countDocuments(filter)])
  res.render('my-recordings',{entries,total,page,q,pages:Math.max(1,Math.ceil(total/24))})
 }
 export async function exportRecording(req,res){
