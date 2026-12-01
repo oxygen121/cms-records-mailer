@@ -58,6 +58,13 @@ export async function startDurableWorkers(io) {
     await sendRecordingEmail(row.recipient,row.path,row.name,row.ownerMissing,row.duration,row.userName || 'Colleague',row.fileSize,row.path+'?download=1')
   },'success',io)
   const ai=worker('aiStatus','aiAttempts','aiNext',{aiDeletedAt:{$exists:false},videoDeletedAt:{$exists:false}},async row=>{
+    const started=performance.now()
+    const stages={}
+    async function measure(stage,work){
+      const start=performance.now()
+      try{return await work()}finally{stages[stage]=Math.round(performance.now()-start)}
+    }
+    const timing=()=>({finished:new Date(),kind:row.diarizationRequested?'diarization':row.transcript?'resume':'full',totalMs:Math.round(performance.now()-started),stages})
     const revision=row.aiRevision||'legacy'
     const settings=row.aiJobSettings||await getAiSettings()
     await db.updateOne({_id:row._id},{$set:{aiJobSettings:settings}})
@@ -70,10 +77,10 @@ export async function startDurableWorkers(io) {
       if(!transcript) {
         await progress('extract',0,1)
         const file=await resolveMedia(row.coSpaceId,row.fileName)
-        chunks=await extractAudioChunks(file)
+        chunks=await measure('extract',()=>extractAudioChunks(file))
         if(!chunks)throw new Error('Audio extraction failed')
         const timeline=Array.isArray(row.speakerIntervals)?row.speakerIntervals.filter(p=>!excludedParticipant(p)):[]
-        const result=await transcribeDirectoryChunks(row.id,chunks,timeline,{cache,progress,settings,participants:row.participants||[]})
+        const result=await measure('whisper',()=>transcribeDirectoryChunks(row.id,chunks,timeline,{cache,progress,settings,participants:row.participants||[]}))
         segments=result.segments
         transcript=result.transcript
         await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments,rawTranscript:result.rawTranscript,rawTranscriptSegments:result.rawSegments,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3}})
@@ -91,7 +98,7 @@ export async function startDurableWorkers(io) {
           try{
             const file=await resolveMedia(row.coSpaceId,row.fileName)
             stage='подготовка WAV'
-            const data=await diarizeFile(file)
+            const data=await measure('pyannote',()=>diarizeFile(file))
             stage='сопоставление говорящих'
             await progress('diarization',1,1)
             if(!data.turns.length)throw Error('Pyannote returned no speech')
@@ -100,7 +107,7 @@ export async function startDurableWorkers(io) {
             const changed=transcript!==row.transcript
             stage='сохранение результата'
             await db.updateOne({_id:row._id},{$set:{diarization:data,diarizationStatus:'done',transcript,transcriptSegments:segments,speakerAttribution:attributed.speakerAttribution,editedTranscript:null,...(row.diarizationRequested?{speakerSummaryStale:Boolean(row.speakerSummaryStale||changed&&row.summary)}:{})},$unset:{diarizationError:''}})
-            if(row.diarizationRequested)return {diarizationRequested:false,aiMailStatus:'skipped',aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()}}
+            if(row.diarizationRequested)return {aiTiming:timing(),diarizationRequested:false,aiMailStatus:'skipped',aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()}}
           }catch(e){
             if(e instanceof AiControlError)throw e
             const reason=`Pyannote: ${e.diarizationStage||stage}: ${failureDetail(e)}`
@@ -112,11 +119,11 @@ export async function startDurableWorkers(io) {
         }else if(row.diarizationRequested)throw Error('Pyannote: нет исходных сегментов')
       }
       if(row.diarizationRequested)throw Error('Pyannote отключён')
-      if(settings.edit&&segments.length){const editedTranscript=await editTranscript(segments,{cache,progress});await db.updateOne({_id:row._id},{$set:{editedTranscript}})}
+      if(settings.edit&&segments.length){const editedTranscript=await measure('edit',()=>editTranscript(segments,{cache,progress}));await db.updateOne({_id:row._id},{$set:{editedTranscript}})}
       transcript=recordingTranscript({...row,transcript,transcriptSegments:segments})
-      const summary=await generateMeetingSummary(row.name,transcript,{cache,progress})
+      const summary=await measure('summary',()=>generateMeetingSummary(row.name,transcript,{cache,progress}))
       if(!summary)throw new Error('Empty summary')
-      return {summary,transcript,speakerSummaryStale:false,aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()},aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}
+      return {aiTiming:timing(),summary,transcript,speakerSummaryStale:false,aiProgress:{stage:'done',completed:1,total:1,percent:100,updated:new Date()},aiMailStatus:process.env.AI_EMAIL_ENABLED==='false'||!row.recipient?'skipped':'pending',aiMailAttempts:0}
     } finally {if(chunks)await fs.rm(chunks,{recursive:true,force:true})}
   },'done',io)
   const aiMail=worker('aiMailStatus','aiMailAttempts','aiMailNext',{aiStatus:'done',aiDeletedAt:{$exists:false},speakerSummaryStale:{$ne:true}},async row=>{
