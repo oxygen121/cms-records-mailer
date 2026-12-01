@@ -19,6 +19,7 @@ jobs:
           cat >> /tmp/preview.sh <<'CAPTURE'
           docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
           db.history.insertMany(['Планирование спринта','Обзор пилотного проекта','Рабочая встреча команды'].map((name,i)=>({id:'demo-'+i,name,timestamp:new Date(Date.UTC(2026,10,30-i,9)),time:(30-i)+'.11.2026',duration:'00:25:00',fileSize:'84 МБ',isLocked:true,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',summary:'## Решения\n\n- Согласован объём пилотного проекта.\n- Тестирование запланировано на следующую неделю.\n\n## Поручения\n\n- Подготовить тестовые записи.\n- Согласовать расписание встреч.',transcript:'Обсудили результаты и договорились о следующих шагах.'})))
+          db.history.updateOne({id:'demo-1'},{$set:{aiStatus:'paused',aiControl:'paused'}})
           JS
           export COOKIE_FILE="$tmp/cookies"
           mkdir -p docs/screenshots
@@ -35,18 +36,20 @@ jobs:
               for line in open(os.environ['COOKIE_FILE']):
                   fields=line.strip().split('\t')
                   if len(fields)==7: driver.add_cookie({'name':fields[5],'value':fields[6],'path':'/'})
-              driver.get(base+'/my-recordings')
-              assert len(driver.find_elements(By.CSS_SELECTOR,'.record-card'))==3
-              driver.save_screenshot('docs/screenshots/library.png')
-              driver.get(base+'/recordings/demo-0#meeting-minutes')
-              panel=WebDriverWait(driver,10).until(lambda d:d.find_element(By.ID,'meeting-minutes'))
-              assert 'Согласован' in panel.text
-              panel.screenshot('docs/screenshots/minutes.png')
+              for route,title,file in [
+                  ('queues','Очереди обработки','queues'),
+                  ('ai-settings','Настройки AI','ai-settings'),
+                  ('diagnostics','Диагностика','diagnostics'),
+                  ('retention','Хранение данных','retention')]:
+                  driver.get(base+'/operations/'+route)
+                  assert driver.find_element(By.TAG_NAME,'h1').text==title
+                  if route=='queues': assert 'Обзор пилотного проекта' in driver.find_element(By.TAG_NAME,'main').text
+                  assert driver.save_screenshot('docs/screenshots/'+file+'.png')
           PY
           CAPTURE
           bash /tmp/preview.sh
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add docs/screenshots/library.png docs/screenshots/minutes.png
-          git commit -m "Capture library and meeting minutes with demo data"
+          git add docs/screenshots/{queues,ai-settings,diagnostics,retention}.png
+          git commit -m "Capture administrator pages on the disposable documentation stack"
           git push
