@@ -1,6 +1,6 @@
-# Pyannote Community-1 (экспериментально)
+# Pyannote Community-1
 
-Только для 1.2.0-beta.1 и последующих версий с данным overlay. Обработка CPU, без облачного inference, без GPU и без доступа к NFS у сервиса. Модель CC BY 4.0, библиотека pyannote.audio — отдельная лицензия. Ознакомьтесь с условиями Hugging Face и внутренними правилами обработки записей. Сопоставление имён приблизительное, не голосовая аутентификация.
+Инструкция для CMS Records v1.2.1. Обработка CPU, без облачного inference, без GPU и без доступа к NFS у сервиса. Модель CC BY 4.0, библиотека pyannote.audio — отдельная лицензия. Ознакомьтесь с условиями Hugging Face и внутренними правилами обработки записей. Сопоставление имён приблизительное, не голосовая аутентификация.
 
 ## Подготовка модели
 
@@ -11,10 +11,20 @@ git lfs install
 git clone https://huggingface.co/pyannote/speaker-diarization-community-1 /var/lib/docker/cms-models/pyannote-community-1
 cd /var/lib/docker/cms-models/pyannote-community-1
 git lfs pull
+git lfs fsck
 git rev-parse HEAD
 ~~~
 
 Введите логин/токен в запросе Git, не вставляйте секрет в URL, .env или GitHub. Проверьте, что загружены реальные веса, а UID 1000 может прочитать каталог. На SELinux настройте допустимую метку для локального каталога согласно политике хоста. Сохраните revision модели для воспроизводимости. Сервис монтирует модель RO, сеть internal. Токен в контейнер не передаётся.
+
+На AlmaLinux, если контейнер сообщает `Permission denied: /model/config.yaml` и каталог доступен только root, выдайте UID 1000 доступ к рабочему дереву модели. Выполните от root на хосте:
+
+~~~bash
+model=/var/lib/docker/cms-models/pyannote-community-1
+dnf install -y acl
+find "$model" -name .git -prune -o -type d -exec setfacl -m u:1000:rx {} +
+find "$model" -name .git -prune -o -type f -exec setfacl -m u:1000:r {} +
+~~~
 
 ## Установка
 
@@ -35,6 +45,30 @@ docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml up
 ~~~
 
 Используйте три compose-файла при дальнейших операциях с pyannote. Сервис не публикует порт; приложение обращается по внутренней сети. Диагностика показывает его готовность.
+
+## Обновление с беты
+
+Выполняйте из каталога действующей установки после завершения AI-задач и резервного копирования. Сохраните рабочий .env. Если меняли diarization/Dockerfile для исправления доступа к server.py, проверьте git diff и сохраните эту правку командой `git stash push -- diarization/Dockerfile`. В релизе файл уже копируется с правами 0644. Загруженную модель можно использовать повторно.
+
+~~~bash
+git fetch origin tag v1.2.1 &&
+git switch --detach v1.2.1 &&
+docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml up -d --build --no-deps app pyannote
+docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml ps
+docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml logs --tail=80 app pyannote
+~~~
+
+Строка `Pyannote Community-1 ready (CPU, offline)` подтверждает загрузку модели.
+
+## Работа с готовой записью
+
+| Что нужно сделать администратору | Действие в карточке записи |
+|---|---|
+| Получить интервалы голосов для ранее распознанной записи | «Определить говорящих (Pyannote)». Требуются исходное аудио и сохранённые сегменты Whisper. |
+| Пересчитать подписи с уже сохранёнными интервалами | «Переопределить говорящих». Повторная обработка аудио не нужна. |
+| Закрепить ФИО за голосом | Выберите участника напротив «Спикер N» и нажмите «Сохранить привязку». Для отмены выберите «Автоматически». Затем скачайте TXT заново. |
+
+Привязки действуют в пределах одной встречи. CMS Records также может перенести имя через пробел в событиях CMS внутри одной непрерывной реплики pyannote, если другие интервалы этой реплики уверенно указывают на одного участника. При смене голоса или наложении речи такая локальная привязка не применяется.
 
 ## Проверка
 
