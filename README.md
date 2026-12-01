@@ -6,9 +6,21 @@
 
 **CMS Records** — локальный портал записей Cisco Meeting Server (CMS), автоматической транскрипции и подготовки протоколов совещаний. Развёртывается в собственной инфраструктуре; аудио и текст не требуется передавать облачным AI-сервисам.
 
-Стабильный релиз — [v1.2.0](https://github.com/oxygen121/cms-records-mailer/releases/tag/v1.2.0). Для установки используйте тег релиза.
+Стабильный релиз — [v1.2.1](https://github.com/oxygen121/cms-records-mailer/releases/tag/v1.2.1). Для установки используйте тег релиза.
 
 Проект основан на [ssv1907/cms-records-mailer](https://github.com/ssv1907/cms-records-mailer) (Sergey Sergeev), Apache-2.0. Исходная лицензия и уведомления об авторстве сохранены.
+
+## С чего начать
+
+| Задача | Куда перейти |
+|---|---|
+| Развернуть портал на новой ВМ | [Подготовка хоста, хранилища и TLS](docs/docker-ru.md) и раздел «Быстрый запуск» ниже |
+| Включить локальную расшифровку и протокол | Раздел «Локальный AI» ниже |
+| Разделить речь по голосам и подписать участников | [Загрузка модели, подключение Pyannote и назначение ФИО](docs/pyannote.md) |
+| Обновить работающую установку, проверить готовность | [Обновление и проверка на ВМ](docs/docker-ru.md#обновление-на-121) |
+| Разобраться, почему встреча долго обрабатывается | [Метрики и диагностика по этапам](docs/docker-ru.md#время-обработки) |
+
+В библиотеке «Мои записи» кнопка **Смотреть** открывает карточку встречи, а **Протокол** ведёт сразу к готовому документу. Кнопка появляется при наличии сохранённого протокола. Цветная обложка закреплена за записью и не требует загрузки MP4 с NAS.
 
 ## Возможности
 
@@ -33,6 +45,7 @@ flowchart LR
     NAS -->|"Read-only"| APP
     APP <--> DB["MongoDB 8"]
     APP -->|"Локальный WAV"| ASR["whisper.cpp CPU"]
+    APP -->|"WAV всей записи"| DIA["Pyannote Community-1 CPU"]
     APP -->|"Текст"| LLM["llama.cpp CPU"]
     APP --> CACHE["Локальный MP4-кеш"]
     APP --> SMTP["SMTP"]
@@ -46,6 +59,7 @@ flowchart LR
 | mongodb | Данные, настройки, очереди и checkpoints |
 | whisper | Опциональный локальный ASR, CPU |
 | llama | Опциональный локальный LLM, CPU |
+| pyannote | Опциональное разделение голосов, внутренняя сеть app, порт 8090 |
 | NFS | Внешнее хранилище Cisco Recorder, RO |
 | Keycloak / SMTP / Nginx | Внешние интеграции, Nginx опционален |
 
@@ -58,14 +72,14 @@ MongoDB и AI-порты не публикуются наружу в штатн�
 ~~~bash
 git clone https://github.com/oxygen121/cms-records-mailer.git
 cd cms-records-mailer
-git switch --detach v1.2.0
+git switch --detach v1.2.1
 cp .env.example .env
 chmod 600 .env
 openssl rand -hex 32
 ~~~
 
 1. Смонтируйте существующий NFS-экспорт на хосте в режиме ro; каталог spaces должен содержать UUID комнат и MP4. UID 1000 должен читать файлы. Не форматируйте диски и не изменяйте экспорт Recorder.
-2. Заполните .env по [.env.example](.env.example), замените все примеры и секреты. Укажите SESSION_SECRET длиной от 32 символов.
+2. Заполните .env по [.env.example версии 1.2.1](https://github.com/oxygen121/cms-records-mailer/blob/v1.2.1/.env.example), замените все примеры и секреты. Укажите SESSION_SECRET длиной от 32 символов.
 3. Поместите полную цепочку TLS в certs/server.crt и ключ в certs/server.key, доступный UID 1000. Настройте корпоративные CA при необходимости.
 4. Настройте CDR Receiver на CMS: https://<адрес Docker-хоста>:5000/; ограничьте порт ACL и заполните CDR_ALLOWED_IPS реальными адресами Call Bridge.
 5. Для прямого Web UI укажите RECORDER_STORAGE_SERVER=records.example.org:8443. Для внешнего HTTPS reverse proxy на 443 — records.example.org без порта. WEB_BIND_IP и CDR_BIND_IP должны соответствовать интерфейсам хоста.
@@ -141,24 +155,13 @@ Whisper diagnostics показывает настроенный файл, а н�
 
 ## Обновление
 
-**Если Pyannote уже включён**, используйте [обновление с тремя Compose-файлами](docs/pyannote.md#обновление-с-беты). Следующие команды предназначены для установки без Pyannote.
-
-Если в RC8 был запущен старый сервис retention, сначала остановите и удалите **только этот контейнер**. Не запускайте старый compose.retention.yaml. Не заменяйте рабочий .env и не удаляйте volumes.
-
-~~~bash
-git fetch origin --tags && \
-git switch --detach v1.2.0 && \
-docker compose -f compose.yaml -f compose.ai.yaml up -d --build --force-recreate --no-deps app
-docker compose exec app node -p "require('./package.json').version"
-~~~
-
-Перед обновлением завершите/приостановите AI-задачи и сделайте резервную копию MongoDB, .env и сертификатов. При использовании базового Compose без AI уберите -f compose.ai.yaml. Никаких миграций оригиналов на NFS не требуется.
+Для перехода с 1.2.0 или с проверочной ветки на 1.2.1 пересоберите приложение по [инструкции для действующей ВМ](docs/docker-ru.md#обновление-на-121). Для перехода с первой беты с локальной правкой Dockerfile используйте [инструкцию для беты](docs/pyannote.md#обновление-с-беты).
 
 ## Документация и тесты
 
 - [Полный список отличий от исходного форка](CHANGELOG.md)
 - [Развёртывание, интеграции и эксплуатация](docs/docker-ru.md)
-- [Изменения в 1.2.0](RELEASE_NOTES.md)
+- [Изменения в 1.2.1](RELEASE_NOTES.md)
 - [Пример Nginx](deploy/nginx.conf.example)
 
 ~~~bash

@@ -1,3 +1,8 @@
-# CMS Records 1.2.0
+# CMS Records — документация 1.2.1
 
-[Обзор и установка](README.md) · [Эксплуатация Docker](docs/docker-ru.md) · [Настройка Pyannote и назначение говорящих](docs/pyannote.md) · [История изменений](CHANGELOG.md)
+- [Обзор, состав сервисов и первый запуск](README.md)
+- [Эксплуатация на AlmaLinux, CMS, NFS, SMTP и Keycloak](docs/docker-ru.md)
+- [Обновление существующей ВМ](docs/docker-ru.md#обновление-на-121)
+- [Как читать время обработки](docs/docker-ru.md#время-обработки)
+- [Модель Pyannote, имена участников и диагностика длинных записей](docs/pyannote.md)
+- [Описание выпуска](RELEASE_NOTES.md) и [история изменений](CHANGELOG.md)
