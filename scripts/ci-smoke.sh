@@ -183,6 +183,9 @@ grep -Fq '<ol start="3">' "$tmp/minutes.html"
 grep -Fq 'id="minutes-raw"' "$tmp/minutes.html"
 grep -Fq 'data-minutes-mode="formatted"' "$tmp/minutes.html"
 grep -Fq 'id="minutes-expand"' "$tmp/minutes.html"
+if [[ "${CI_BROWSER_MINUTES:-0}" == 1 ]]; then
+  python scripts/check-minutes-browser.py "$base" "$tmp/cookies"
+fi
 curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-minutes/export/summary.txt" > "$tmp/minutes.txt"
 grep -Fxq '**1. Решения:**' "$tmp/minutes.txt"
 grep -Fxq '* <img src=x onerror=alert(1)>' "$tmp/minutes.txt"

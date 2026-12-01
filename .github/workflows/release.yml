@@ -1,7 +1,7 @@
 name: Stable release
 on:
   push:
-    branches: [release/1.2.1]
+    branches: [release/1.2.2]
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,10 @@ jobs:
       - run: node --check server.js && node --test tests/*.test.js
       - run: cp .env.example .env && docker compose config --quiet && docker compose -f compose.yaml -f compose.ai.yaml config --quiet
       - run: docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml config --quiet
+      - run: python -m pip install selenium --break-system-packages
       - run: bash scripts/ci-smoke.sh
+        env:
+          CI_BROWSER_MINUTES: '1'
   pyannote-image:
     runs-on: ubuntu-latest
     steps:
@@ -32,6 +35,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - run: gh release create v1.2.1 --target "$GITHUB_SHA" --latest --title "CMS Records 1.2.1" --notes-file RELEASE_NOTES.md
+      - run: gh release create v1.2.2 --target "$GITHUB_SHA" --latest --title "CMS Records 1.2.2" --notes-file RELEASE_NOTES.md
         env:
           GH_TOKEN: ${{ github.token }}

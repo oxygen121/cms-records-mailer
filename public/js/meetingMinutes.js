@@ -4,10 +4,13 @@
  if(grid&&panel&&reader&&formatted&&raw&&expand&&wrap){
   const tools=document.getElementById('minutes-tools'),buttons=[...tools.querySelectorAll('[data-minutes-mode]')]
   let expanded=false,mode='formatted'
+  const close=document.getElementById('minutes-close')
+  const heading=document.getElementById('minutes-heading')
   const update=()=>{
    const content=mode==='raw'?raw:formatted
    // Hide only a genuinely long preview; full content remains available without JS.
    const long=expanded||content.scrollHeight>440
+   close.hidden=!expanded
    wrap.hidden=!long
    reader.classList.toggle('minutes-preview',long&&!expanded)
    grid.classList.toggle('minutes-expanded',expanded)
@@ -21,9 +24,16 @@
    buttons.forEach(other=>other.setAttribute('aria-pressed',String(other===b)))
    update()
   }))
-  expand.addEventListener('click',()=>{
-   expanded=!expanded;update()
+  function setExpanded(value){
+   expanded=value
+   update()
+   heading.focus({preventScroll:true})
    panel.scrollIntoView({block:'start'})
+  }
+  expand.addEventListener('click',()=>setExpanded(!expanded))
+  close.addEventListener('click',()=>setExpanded(false))
+  panel.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&expanded){event.preventDefault();setExpanded(false)}
   })
   document.getElementById('minutes-copy').addEventListener('click',async()=>{
    const state=document.getElementById('minutes-copy-state')
@@ -32,6 +42,7 @@
   })
   if(document.fonts?.ready)document.fonts.ready.then(update)
   window.addEventListener('resize',update)
-  update()
+  if(location.hash==='#meeting-minutes')setExpanded(true)
+  else update()
  }
 }
