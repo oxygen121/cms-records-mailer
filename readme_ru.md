@@ -1,3 +1,3 @@
-# CMS Records
+# CMS Records 1.2.1
 
-Актуальная русскоязычная документация находится в [README.md](README.md), инструкция по эксплуатации — в [docs/docker-ru.md](docs/docker-ru.md), история изменений — в [CHANGELOG.md](CHANGELOG.md).
+[Обзор и установка](README.md) · [Эксплуатация Docker](docs/docker-ru.md) · [Настройка Pyannote и назначение говорящих](docs/pyannote.md) · [История изменений](CHANGELOG.md)
