@@ -36,9 +36,16 @@ curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
 grep -Fq "$version_label" "$tmp/login.html"
+grep -Fq 'Единый вход пока не настроен' "$tmp/login.html"
+if grep -Eq '/admin|type="password"|Панель управления инфраструктурой' "$tmp/login.html"; then exit 1; fi
+test "$(curl -ksS -H "Origin: $base" -d 'username=admin&password=change-me' -o /dev/null -w '%{http_code}' "$base/login")" = 404
+test "$(curl -ksS -d 'username=admin&password=change-me' -o /dev/null -w '%{http_code}' "$base/admin")" = 403
+test "$(curl -ksS -H "Origin: $base" -d 'username=admin&password=invalid' -o "$tmp/denied.html" -w '%{http_code}' "$base/admin")" = 401
+grep -Fq 'Неверный логин или пароль' "$tmp/denied.html"
+curl -ksSf "$base/admin" | grep -F 'action="/admin"' >/dev/null
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
-  "$base/login" >/dev/null
+  "$base/admin" >/dev/null
 for page in / /archive /audit /my-recordings /operations/queues /operations/diagnostics /operations/ai-settings /operations/retention; do
   code="$(curl -ksS -b "$tmp/cookies" -o "$tmp/page.html" -w '%{http_code}' "$base$page")"
   test "$code" = 200
@@ -334,3 +341,12 @@ try{
 JS
 docker compose exec -T app node scripts/check-email-templates.js
 echo "Docker startup, MongoDB health, login, operations pages, email templates and AI HTTP mock OK"
+
+# Exercise the configured public SSO page without contacting an identity provider.
+sed -i -e 's|^OIDC_ISSUER=.*|OIDC_ISSUER=https://sso.example.test/realms/ci|' \
+  -e 's|^OIDC_CLIENT_ID=.*|OIDC_CLIENT_ID=ci|' -e 's|^OIDC_CLIENT_SECRET=.*|OIDC_CLIENT_SECRET=ci-disposable|' .env
+docker compose up -d --wait --no-deps app
+curl -ksSf -L "$base/" > "$tmp/sso.html"
+grep -Fq 'href="/auth/oidc"' "$tmp/sso.html"
+grep -Fq 'Единый вход (SSO)' "$tmp/sso.html"
+if grep -Eq '/admin|<form|Панель управления инфраструктурой' "$tmp/sso.html"; then exit 1; fi

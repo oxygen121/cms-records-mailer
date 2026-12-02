@@ -11,6 +11,15 @@ for flag in ["--headless=new", "--ignore-certificate-errors", "--no-sandbox", "-
     options.add_argument(flag)
 with webdriver.Chrome(options=options) as browser:
     browser.get(base + "/login")
+    browser.set_window_size(390, 844)
+    assert not browser.find_elements(By.CSS_SELECTOR, "input[type=password], a[href='/admin']")
+    assert browser.execute_script("return document.documentElement.scrollWidth <= innerWidth")
+    browser.find_element(By.ID, "portal-theme").click()
+    browser.get(base + "/admin")
+    assert browser.find_element(By.CSS_SELECTOR, "form[action='/admin'] input[type=password]").is_displayed()
+    browser.execute_cdp_cmd("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]})
+    assert browser.execute_script("return getComputedStyle(document.querySelector('.login-layout')).animationName") == "none"
+    browser.set_window_size(1280, 900)
     for line in Path(cookies).read_text().splitlines():
         fields = line.split("\t")
         if len(fields) == 7:

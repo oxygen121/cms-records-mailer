@@ -9,19 +9,23 @@
 import logger from '../utils/logger.js'
 
 /**
- * Renders the administrator login page.
+ * Renders the public SSO entry page.
  *
  * @param {import('express').Request} req - Express HTTP request object.
  * @param {import('express').Response} res - Express HTTP response object.
  * @returns {void}
  */
 export function renderLogin(req, res) {
-  res.render('login', { error: null })
+  res.render('login', { localAdmin: false, error: null })
+}
+
+export function renderAdminLogin(req, res) {
+  res.render('login', { localAdmin: true, error: null })
 }
 
 /**
  * Authenticates credentials submitted via the login form against environment variables
- * (`CMS_ADMIN` / `CMS_ADMIN_PASS`) and initializes an admin session.
+ * (`WEB_ADMIN_USER` / `WEB_ADMIN_PASS`) and initializes an admin session.
  *
  * @param {import('express').Request} req - Express HTTP request object.
  * @param {import('express').Response} res - Express HTTP response object.
@@ -34,7 +38,7 @@ export function handleLogin(req, res) {
   const correctPass = process.env.WEB_ADMIN_PASS
 
   if (!correctPass || username !== correctUser || password !== correctPass) {
-    return res.render('login', { error: res.locals.t('login.invalidError') })
+    return res.status(401).render('login', { localAdmin: true, error: res.locals.t('login.invalidError') })
   }
 
   req.session.regenerate(err => {
