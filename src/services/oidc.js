@@ -60,7 +60,12 @@ export async function finishOidc(req,res) {
   const profile = await fetch(d.userinfo_endpoint,{headers:{Authorization:'Bearer '+result.access_token},signal:AbortSignal.timeout(10000),redirect:'error'})
   if (!profile.ok) return res.sendStatus(401)
   const user = await profile.json()
-  if (typeof user.sub !== 'string' || typeof user.email !== 'string' || user.email_verified !== true) return res.status(403).send('Verified email required')
+  if (typeof user.sub !== 'string' || !user.sub.trim() || typeof user.email !== 'string' || !user.email.trim()) {
+    return res.status(403).send('Email and subject required')
+  }
+  if (process.env.OIDC_REQUIRE_VERIFIED_EMAIL !== 'false' && user.email_verified !== true) {
+    return res.status(403).send('Verified email required')
+  }
   const identity = profileFromClaims(user)
   if (!identity) return res.status(403).send('Application role required')
   await regenerate(req)

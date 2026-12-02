@@ -67,7 +67,9 @@ export function clusterResolver(data,intervals){
   if(!rank.length||rank[0][1]/(s.end-s.start)<0.7||rank.slice(1).some(x=>x[1]>0.05))return null
   const [cluster]=rank[0],p=mapped.get(cluster)
   const confirmed=data.confirmedSpeakers?.find(person=>person.cluster===cluster)
-  if(confirmed&&!regular(s).some(t=>t.cluster!==cluster&&overlap(s,t)>0)){
+  // The exclusive timeline already selected one voice for this unit.
+  // An administrator's label applies to that voice even during background speech.
+  if(confirmed){
    return {participantId:confirmed.participantId,name:confirmed.name,diarized:true,confirmed:true}
   }
   // Never apply a mapped name where direct evidence contradicts it.

@@ -73,6 +73,7 @@ export async function startDurableWorkers(io) {
     let chunks
     try {
       let transcript=row.transcript,segments=row.transcriptSegments||[]
+      let rawSegments=row.rawTranscriptSegments
       if(row.diarizationRequested&&!transcript)throw Error('Pyannote: отсутствует сохранённая транскрипция')
       if(!transcript) {
         await progress('extract',0,1)
@@ -81,14 +82,25 @@ export async function startDurableWorkers(io) {
         if(!chunks)throw new Error('Audio extraction failed')
         const timeline=Array.isArray(row.speakerIntervals)?row.speakerIntervals.filter(p=>!excludedParticipant(p)):[]
         const result=await measure('whisper',()=>transcribeDirectoryChunks(row.id,chunks,timeline,{cache,progress,settings,participants:row.participants||[]}))
+        rawSegments=result.rawSegments
         segments=result.segments
         transcript=result.transcript
         await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:result.segments,rawTranscript:result.rawTranscript,rawTranscriptSegments:result.rawSegments,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3}})
       }else if(!([2,3].includes(row.transcriptFormatVersion))&&Array.isArray(row.transcriptSegments)&&row.transcriptSegments.length){
         const raw=row.rawTranscriptSegments||row.transcriptSegments
-        const result=attributeTranscript(raw,row.speakerIntervals||[],row.participants||[])
+        rawSegments=raw
+        const result=attributeTranscript(raw,row.speakerIntervals||[],row.participants||[],row.diarization)
         segments=result.segments;transcript=result.transcript
         await db.updateOne({_id:row._id},{$set:{transcript,transcriptSegments:segments,rawTranscript:row.rawTranscript||row.transcript||renderTranscript(raw),rawTranscriptSegments:raw,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3}})
+      }
+      if (!row.diarizationRequested && row.diarization?.confirmedSpeakers?.length && rawSegments?.length) {
+        const attributed = attributeTranscript(rawSegments, row.speakerIntervals || [], row.participants || [], row.diarization)
+        segments = attributed.segments
+        transcript = attributed.transcript
+        await db.updateOne({_id: row._id}, {$set: {
+          transcript, transcriptSegments: segments, speakerAttribution: attributed.speakerAttribution,
+          transcriptFormatVersion: 3
+        }})
       }
       if(diarizationEnabled&&(row.diarizationRequested||!row.diarization&&row.diarizationStatus!=='failed')){
         const fresh=await db.findOne({_id:row._id},{projection:{rawTranscriptSegments:1}})

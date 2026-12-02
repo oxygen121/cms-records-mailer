@@ -1,4 +1,4 @@
-# Эксплуатация CMS Records 1.2.2
+# Эксплуатация CMS Records 1.2.3
 
 Актуальная инструкция для стабильного релиза. Старые инструкции этапов RC больше не применяются.
 
@@ -46,7 +46,7 @@ CMS_EXCLUDED_PARTICIPANTS=recorder@example.org
 
 ## 4. Keycloak и Nginx
 
-Confidential OIDC client, Standard flow, PKCE S256, redirect URI https://<RECORDER_STORAGE_SERVER>/auth/callback. Scopes openid email profile, подтверждённый email; multivalued UserInfo mapper client roles в claim roles. OIDC_ISSUER=https://keycloak.example.org/realms/example, OIDC_CLIENT_ID и OIDC_CLIENT_SECRET. OIDC_ROLES_CLAIM=roles, OIDC_ADMIN_ROLE=records-admin, OIDC_USER_ROLE=records-user. Сохраняйте отдельный локальный admin. Проверяйте обычного пользователя, администратора и отсутствие роли. Доступ к записи зависит от ACL; email без роли недостаточен.
+Confidential OIDC client, Standard flow, PKCE S256, redirect URI https://<RECORDER_STORAGE_SERVER>/auth/callback. Scopes openid email profile, подтверждённый email; multivalued UserInfo mapper client roles в claim roles. OIDC_ISSUER=https://keycloak.example.org/realms/example, OIDC_CLIENT_ID и OIDC_CLIENT_SECRET. OIDC_ROLES_CLAIM=roles, OIDC_ADMIN_ROLE=records-admin, OIDC_USER_ROLE=records-user. По умолчанию `OIDC_REQUIRE_VERIFIED_EMAIL=true`. Значение `false` разрешает вход с неподтверждённым email. Используйте его только если адресами управляет доверенный каталог и сотрудники не могут менять их в AD или Keycloak. Сохраняйте отдельный локальный admin. Проверяйте обычного пользователя, администратора и отсутствие роли. Доступ к записи зависит от ACL; email без роли недостаточен.
 
 Пример Nginx: [deploy/nginx.conf.example](../deploy/nginx.conf.example). Установите TRUST_PROXY=true только за доверенным proxy и закройте прямой доступ к Web UI от недоверенных сетей. Передавайте Host, X-Forwarded-Proto, Socket.IO upgrade. Проверяйте TLS upstream. Не логируйте гостевые токены на proxy. Гостевые ссылки выключены по умолчанию, включение GUEST_LINKS_ENABLED=true требует оценки риска.
 
@@ -119,14 +119,14 @@ docker compose exec app node scripts/import-recordings.js --apply
 
 ## 10. Обновление, диагностика и откат
 
-Для 1.2.0 и тестовой ветки используйте [команды обновления по составу установки](#обновление-на-122).
+Для 1.2.0 и тестовой ветки используйте [команды обновления по составу установки](#обновление-на-123).
 
 Для установки с Pyannote используйте [отдельный порядок обновления](pyannote.md#обновление-с-беты). Команды ниже относятся к установке без Pyannote.
 
 Остановите/приостановите AI, сделайте бэкап, убедитесь в наличии опубликованного тега. Не используйте docker compose down -v на рабочем сервере.
 
 ~~~bash
-git fetch origin --tags && git switch --detach v1.2.2 && \
+git fetch origin --tags && git switch --detach v1.2.3 && \
 docker compose -f compose.yaml -f compose.ai.yaml up -d --build --force-recreate --no-deps app
 docker compose exec app node -p "require('./package.json').version"
 docker compose logs --tail=50 app
@@ -146,9 +146,9 @@ docker compose logs --tail=50 app
 Метаданные сохраняются из callStart и coSpace при начале записи. Если объект удалён, используется сохранённый снимок; ownerName из CDR только информационный. Администратор может изменить название и назначить владельца по подтверждённому email (старые ACL отзываются отдельно). Стандартные TXT/DOCX содержат те же имена, что Web UI. Raw TXT без имён. Внутренние разрывы до 2 секунд между одинаковыми наблюдениями обозначаются «по непрерывности»; конфликты и длинные пробелы не заполняются. Для уже обработанной записи нажмите «Переопределить говорящих»; полный ASR не требуется при наличии сегментов. При необходимости повторно сформируйте протокол без полного распознавания. Отсутствующие события прошлого восстановить нельзя.
 
 ## 14. Определение говорящих на CPU
-См. [инструкцию](pyannote.md) для v1.2.2. По умолчанию отключён.
+См. [инструкцию](pyannote.md) для v1.2.3. По умолчанию отключён.
 
-## Обновление на 1.2.2
+## Обновление на 1.2.3
 
 Для действующей установки 1.2.0 или ветки исправления длинных записей запланируйте перезапуск между задачами. Проверьте резервную копию MongoDB, сохраните рабочие `.env` и сертификаты. Из каталога проекта выполните `git status --short` и `git rev-parse HEAD`. Сохраните SHA для возврата к предыдущему коду. Если Git сообщает о локальных правках, изучите `git diff` перед переключением.
 
@@ -161,14 +161,14 @@ docker compose logs --tail=50 app
 | Также Pyannote | `dc=(docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml)` |
 
 ~~~bash
-git fetch origin tag v1.2.2 &&
-git switch --detach v1.2.2 &&
+git fetch origin tag v1.2.3 &&
+git switch --detach v1.2.3 &&
 "${dc[@]}" config --quiet &&
 "${dc[@]}" up -d --build --no-deps app &&
 "${dc[@]}" exec -T app node -p "require('./package.json').version"
 ~~~
 
-Ожидаемый вывод — `1.2.2`. Проверьте `"${dc[@]}" ps`, откройте «Диагностика» и карточку доступной записи. Команда обновляет работающий стек. При первом запуске используйте `"${dc[@]}" up -d --build` для создания всех выбранных сервисов. Для возврата к сохранённому коммиту переключитесь на его SHA и повторите сборку с прежним набором Compose-файлов и совместимой конфигурацией.
+Ожидаемый вывод — `1.2.3`. Проверьте `"${dc[@]}" ps`, откройте «Диагностика» и карточку доступной записи. Команда обновляет работающий стек. При первом запуске используйте `"${dc[@]}" up -d --build` для создания всех выбранных сервисов. Для возврата к сохранённому коммиту переключитесь на его SHA и повторите сборку с прежним набором Compose-файлов и совместимой конфигурацией.
 
 ## Время обработки
 

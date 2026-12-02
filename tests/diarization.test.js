@@ -40,3 +40,15 @@ test('invalid input and excessive audio are rejected',()=>{
  assert.throws(()=>validateDiarization({duration:20000,turns:[],regular:[]}))
  assert.throws(()=>validateDiarization({duration:10,turns:[t('A',0,6),t('B',5,9)],regular:[]}))
 })
+
+test('saved binding names the selected exclusive voice during background overlap',()=>{
+ const raw=[{start:5,end:7,text:'Реплика второго участника',timingExact:true}]
+ const overlapData={...data,regular:[...turns,t('S0',5,6)]}
+ const anonymous=attributeTranscript(raw,[],[],overlapData)
+ assert.match(recordingTranscript({transcriptSegments:anonymous.segments}),/Спикер 2/)
+ const bound={...overlapData,confirmedSpeakers:[{cluster:'S1',participantId:'b',name:'Борис'}]}
+ const named=attributeTranscript(raw,[],[],bound)
+ assert.equal(named.segments[0].speaker.confirmed,true)
+ assert.match(recordingTranscript({transcriptSegments:named.segments}),/Борис/)
+ assert.equal(clusterResolver(bound,[]).resolve({start:3,end:5}),null)
+})
