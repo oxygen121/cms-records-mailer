@@ -1,3 +1,4 @@
+import {countTask} from './performance.js'
 // SPDX-License-Identifier: Apache-2.0
 import { getHistoryCollection, dbReady, getLatestHistory, mongoClient } from '../utils/db.js'
 import { sendRecordingEmail, sendAiSummaryEmail } from './mailer.js'
@@ -33,6 +34,7 @@ function worker(status,attempts,next,filter,run,success,io) {
         const fields=await run(row)
         const result=await db.updateOne({_id:row._id,...(status==='aiStatus'?{aiControl:{$exists:false}}:{})},{$set:{[status]:success,...fields},$unset:{[status+'Error']:'',[next]:''}})
         if(status==='aiStatus'&&!result.matchedCount){const current=await db.findOne({_id:row._id},{projection:{aiControl:1}});throw new AiControlError(current?.aiControl||'cancelled')}
+        if(result.matchedCount)countTask(true)
       } catch(err) {
         if(status==='aiStatus'){
           const controlled=await db.findOneAndUpdate({_id:row._id,aiControl:{$in:['paused','cancelled']}},[{$set:{aiStatus:'$aiControl',aiAttempts:{$max:[0,{$subtract:['$aiAttempts',1]}]}}},{$unset:['aiControl','aiNext','aiStatusError']}],{returnDocument:'after'})
@@ -40,6 +42,7 @@ function worker(status,attempts,next,filter,run,success,io) {
         }
         await db.updateOne({_id:row._id,...(status==='aiStatus'?{aiControl:{$exists:false}}:{})},{$set:{[status]:row[attempts]>=maxAttempts?'failed':'pending',[status+'Error']:err.message,[next]:retryAt(row[attempts])}})
         if(status==='aiStatus')await db.updateOne({_id:row._id,aiControl:{$in:['paused','cancelled']}},[{$set:{aiStatus:'$aiControl',aiAttempts:{$max:[0,{$subtract:['$aiAttempts',1]}]}}},{$unset:['aiControl','aiNext','aiStatusError']}])
+        countTask(false)
         logger.error(status+': '+err.message)
       }
       io?.emit('update_dashboard_history',await getLatestHistory(10))

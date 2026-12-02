@@ -27,6 +27,8 @@ import {listenerUrls} from './src/utils/listenerUrls.js'
 import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
 import { startCmsEvents } from './src/services/cmsEvents.js'
 import { startDurableWorkers } from './src/services/durableWorkers.js'
+import {performancePage} from './src/controllers/performanceController.js'
+import {startPerformance} from './src/services/performance.js'
 import {startMediaMaintenance} from './src/services/faststart.js'
 import {loadRetention} from './src/services/retentionSettings.js'
 import {startRetention} from './src/services/retention.js'
@@ -130,6 +132,7 @@ app.post('/operations/queues/:id/reattribute', reattributeSpeakers)
 app.post('/operations/queues/:id/diarize', queueDiarization)
 app.get('/operations/ai-settings', aiSettingsPage)
 app.post('/operations/ai-settings', updateAiSettings)
+app.get('/operations/performance',performancePage)
 app.get('/operations/diagnostics', diagnosticsPage)
 app.get('/operations/diagnostics/cms', cmsDiagnostics)
 app.get('/operations/diagnostics/logs', diagnosticLogs)
@@ -187,6 +190,7 @@ await dbReady
 await loadRetention()
 await startCmsEvents()
 await startCdrWorker(global.io)
+startPerformance()
 await startDurableWorkers(global.io)
 startMediaMaintenance()
 await startRetention(global.io)

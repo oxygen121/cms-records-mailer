@@ -46,7 +46,7 @@ curl -ksSf "$base/admin" | grep -F 'action="/admin"' >/dev/null
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
   "$base/admin" >/dev/null
-for page in / /archive /audit /my-recordings /operations/queues /operations/diagnostics /operations/ai-settings /operations/retention; do
+for page in / /archive /audit /my-recordings /operations/queues /operations/performance /operations/diagnostics /operations/ai-settings /operations/retention; do
   code="$(curl -ksS -b "$tmp/cookies" -o "$tmp/page.html" -w '%{http_code}' "$base$page")"
   test "$code" = 200
   test -s "$tmp/page.html"
@@ -104,6 +104,9 @@ echo 'CMS topology, authenticated diagnostics and XML transport mock OK'
 # Exercise admin-only settings and queue control with disposable records.
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/ai-settings")" = 403
 test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' --data-urlencode 'prompt=акт-допуск' -d 'vadThreshold=0.5' "$base/operations/ai-settings")" = 303
+curl -ksSf -b "$tmp/cookies" "$base/audit" > "$tmp/audit.html"
+grep -Fq 'Локальная учётная запись' "$tmp/audit.html"
+grep -Fq 'Изменён словарь Whisper' "$tmp/audit.html"
 curl -ksSf -b "$tmp/cookies" "$base/operations/ai-settings" | grep -q 'акт-допуск'
 docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
 db.history.insertOne({id:'ci-control',name:'CI queue',aiStatus:'pending',aiAttempts:0,timestamp:new Date(),mailStatus:'skipped'})
@@ -278,6 +281,10 @@ JS
 # Russian UI ignores browser and old cookies; log viewer is admin only.
 curl -ksSf -b "$tmp/cookies" -H 'Accept-Language: en-US' "$base/operations/diagnostics" > "$tmp/diag-ru.html"
 grep -q 'Журнал приложения' "$tmp/diag-ru.html"
+test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/performance")" = 403
+curl -ksSf -b "$tmp/cookies" "$base/operations/performance" > "$tmp/performance.html"
+for label in 'Загрузка CPU' 'Занятая память' 'Успешные попытки задач' 'Попытки с ошибкой' 'Время обработки AI'; do grep -Fq "$label" "$tmp/performance.html"; done
+if grep -Fq 'Время обработки AI' "$tmp/diag-ru.html"; then exit 1; fi
 grep -q 'Компоненты' "$tmp/diag-ru.html"
 ! grep -q 'language-menu' "$tmp/diag-ru.html"
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics/logs")" = 403

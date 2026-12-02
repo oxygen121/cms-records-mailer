@@ -1,7 +1,7 @@
 name: Stable release
 on:
   push:
-    branches: [release/1.2.5]
+    branches: [release/1.2.6]
 permissions:
   contents: read
 jobs:
@@ -35,6 +35,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - run: gh release create v1.2.5 --target "$GITHUB_SHA" --latest --title "CMS Records 1.2.5" --notes-file RELEASE_NOTES.md
+      - run: gh release create v1.2.6 --target "$GITHUB_SHA" --latest --title "CMS Records 1.2.6" --notes-file RELEASE_NOTES.md
         env:
           GH_TOKEN: ${{ github.token }}

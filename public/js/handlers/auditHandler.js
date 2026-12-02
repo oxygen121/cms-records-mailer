@@ -35,6 +35,7 @@ export function handleNewAuditLog(log) {
     `
     <tr class="bg-blue-50/40 dark:bg-blue-950/20 transition-colors">
       <td class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">${escapeHtml(log.timeText)}</td>
+      <td>${escapeHtml(log.actorName||log.actor||'Не указан')}</td>
       <td class="px-4 py-3 font-mono text-xs text-slate-800 dark:text-slate-200 whitespace-nowrap">${escapeHtml(log.ip)}</td>
       <td class="px-4 py-3 whitespace-nowrap">${badge}</td>
       <td class="px-4 py-3">

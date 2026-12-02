@@ -1,3 +1,4 @@
+import {changedSettings,logChange} from '../utils/auditRepository.js'
 import fs from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {requestedState} from '../utils/aiQueueControl.js'
@@ -15,7 +16,6 @@ import {attributeTranscript} from '../utils/speakerAttribution.js'
 import {excludedParticipant} from '../utils/participantIdentity.js'
 import { oidcEnabled } from '../services/oidc.js'
 import {cacheStatus,clearCache} from '../services/faststart.js'
-import {mediaStats} from '../utils/mediaTransfer.js'
 import {liveFilter} from '../utils/retentionPolicy.js'
 const admin=(req,res)=>{if(req.session?.isAdmin)return true;res.sendStatus(403);return false}
 const jobs={mail:['mailStatus','mailAttempts','mailNext'],ai:['aiStatus','aiAttempts','aiNext'],aiMail:['aiMailStatus','aiMailAttempts','aiMailNext']}
@@ -28,9 +28,8 @@ export async function retryJob(req,res){if(!admin(req,res))return;const kind=req
   if(!hasBindings){set.diarization=null;set.diarizationStatus=null}
   set.diarizationRequested=false
 }if(req.body.regenerate==='1')set.diarizationRequested=false;set.aiProgress={stage:'queued',completed:0,total:0,percent:null,updated:new Date()};set.aiMailStatus='skipped';if(req.body.full==='1'){set.aiRevision=randomUUID();set.aiJobSettings=null;set.editedTranscript=null;set.transcript=null;set.transcriptSegments=[];set.rawTranscript=null;set.rawTranscriptSegments=[];set.transcriptFormatVersion=0;set.speakerAttribution=null;set.speakerSummaryStale=false;set.summary=null}else if(req.body.regenerate==='1'){set.aiRevision=randomUUID();set.aiJobSettings=null;set.editedTranscript=null;set.summary=null}};const r=await getHistoryCollection().updateOne(filter,{$set:set,$unset:{[field+'Error']:'',...(kind==='ai'&&req.body.full==='1'?{aiDeletedAt:''}:{})}});if(!r.matchedCount)return res.sendStatus(409)}else return res.sendStatus(400);res.redirect(303,'/operations/queues')}
-export async function diagnosticsPage(req,res){if(!admin(req,res))return;let nfs=false;try{nfs=(await fs.stat(process.env.RECORDER_STORAGE_PATH||'/mnt/records/spaces/')).isDirectory()}catch{}const db=getHistoryCollection()
- const recent=db?await db.find({...liveFilter,aiDeletedAt:{$exists:false},'aiTiming.finished':{$exists:true}},{projection:{aiTiming:1}}).sort({'aiTiming.finished':-1}).limit(20).toArray().catch(()=>[]):[]
- res.render('diagnostics',{recentTimings:recent.map(r=>r.aiTiming),mongo:await isMongoAlive(),nfs,oidc:oidcEnabled,ai:aiStatusState,cmsHtml:renderCmsTopology(cmsServers),smtp:null,events:eventsStatus(),media:mediaStats(),cache:await cacheStatus(),cleared:req.query.cache==='cleared'})}
+export async function diagnosticsPage(req,res){if(!admin(req,res))return;let nfs=false;try{nfs=(await fs.stat(process.env.RECORDER_STORAGE_PATH||'/mnt/records/spaces/')).isDirectory()}catch{}
+ res.render('diagnostics',{mongo:await isMongoAlive(),nfs,oidc:oidcEnabled,ai:aiStatusState,cmsHtml:renderCmsTopology(cmsServers),smtp:null,events:eventsStatus(),cache:await cacheStatus(),cleared:req.query.cache==='cleared'})}
 export async function checkSmtp(req,res){if(!admin(req,res))return;try{await verifySmtp();res.json({ok:true,message:'SMTP: соединение, TLS и AUTH проверены'})}catch(e){res.status(502).json({ok:false,message:'SMTP: '+(e.code||'connection failed')})}}
 
 export async function testMail(req,res){if(!admin(req,res))return;const email=normalizeEmail(req.body.email);if(!email)return res.sendStatus(400);try{await sendTestMail(email);res.send('SMTP принял тестовое письмо. Проверьте ящик получателя.')}catch(e){res.status(502).send('SMTP: '+(e.code||'delivery failed'))}}
@@ -60,7 +59,8 @@ export async function updateAiSettings(req,res){
  let settings
  try{settings=validateAiSettings(req.body)}catch(e){return res.status(400).send(e.message)}
  if(settings.vad&&!process.env.WHISPER_VAD_ARGS?.includes('--vad-model '))return res.status(400).send('Сначала настройте VAD-модель на сервере Whisper (WHISPER_VAD_ARGS).')
- await saveAiSettings(settings)
+ const previous=await saveAiSettings(settings)
+ await logChange(req,'Настройки AI',changedSettings(previous,settings))
  res.redirect(303,'/operations/ai-settings?saved=1')
 }
 
@@ -93,6 +93,7 @@ export async function reattributeSpeakers(req,res){
  const changed=result.transcript!==row.transcript
  const update=await db.updateOne({...filter,diarization:originalDiarization??null,_id:row._id,transcript:row.transcript,aiRevision:row.aiRevision??null},{$set:{...(req.body?.cluster?{diarization:row.diarization}:{}),speakerIntervals:intervals,participants,speakerObservedSeconds:observedSeconds,transcript:result.transcript,transcriptSegments:result.segments,speakerAttribution:result.speakerAttribution,transcriptFormatVersion:3,speakerSummaryStale:Boolean(row.speakerSummaryStale||changed&&row.summary),...(changed?{editedTranscript:null}:{})}})
  if(!update.matchedCount)return res.sendStatus(409)
+ if(req.body?.cluster && JSON.stringify(originalDiarization?.confirmedSpeakers||[])!==JSON.stringify(row.diarization.confirmedSpeakers))await logChange(req,row.name,['Голос '+req.body.cluster+' → '+(row.diarization.confirmedSpeakers.find(p=>p.cluster===req.body.cluster)?.name||'Автоматически')])
  res.redirect(303,'/recordings/'+encodeURIComponent(id))
 }
 

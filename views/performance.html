@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Производительность</title><link rel="icon" href="/favicon.svg"><script src="/js/theme-init.js"></script>
+<link rel="stylesheet" href="/css/portal.css"><link rel="stylesheet" href="/css/performance.css"><script defer src="/js/portal.js"></script></head>
+<body class="portal"><%~ include('./partials/portal-header',it) %>
+<main id="main-content" class="portal-main">
+<div class="page-heading"><h1>Производительность</h1><a class="button secondary" href="/operations/performance">Обновить</a></div>
+<p class="muted">CPU и память Linux-хоста, видимые контейнеру app. Замеры каждые 30 секунд за последний час работы приложения.</p>
+<% const samples=it.samples, clock=t=>new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}); %>
+<div class="perf-grid">
+<% for(const [key,title,unit] of [['cpu','Загрузка CPU','%'],['memory','Занятая память','%'],['completed','Успешные попытки задач',''],['failed','Попытки с ошибкой','']]){
+  const values=samples.map(s=>s[key]).filter(Number.isFinite);
+  const ceiling=unit?100:Math.max(1,...values);
+  const firstTime=samples[0]?.time,lastTime=samples.at(-1)?.time;
+  const x=t=>4+592*(t-firstTime)/Math.max(1,lastTime-firstTime);
+  const y=v=>96-92*v/ceiling;
+  let path='',started=false;
+  for(const s of samples){if(!Number.isFinite(s[key])){started=false;continue}path+=(started?' L':' M')+x(s.time)+' '+y(s[key]);started=true}
+%><section class="panel perf-card"><h2><%= title %></h2>
+<% const current=samples.at(-1)?.[key]; %><strong><%= Number.isFinite(current)?current.toFixed(unit?1:0)+' '+unit:'—' %></strong>
+<p class="muted"><%= unit?'Шкала 0–100%':'За интервал 30 секунд · AI и отправка писем · шкала 0–'+ceiling %></p>
+<% if(values.length>=2){ %><svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="<%= title %>, максимум за период <%= Math.max(...values).toFixed(unit?1:0) %> <%= unit %>">
+<path d="M4 4H596 M4 50H596 M4 96H596" class="perf-gridline"/><path d="<%= path %>" class="perf-series"/></svg>
+<div class="perf-axis"><span><%= clock(firstTime) %></span><span><%= clock(lastTime) %></span></div>
+<% }else{ %><p class="muted">Ожидание замеров</p><% } %></section><% } %></div>
+<section class="panel diagnostic-compact"><h2>Время обработки AI</h2>
+<% if(it.recentTimings.length){ %><p class="muted">Средняя длительность по виду задачи. Записей в выборке: <%= it.recentTimings.length %>.</p>
+<dl class="service-status-list"><% for(const [kind,label] of [['full','Обработка с распознаванием'],['resume','По готовой расшифровке'],['diarization','Диаризация по запросу']]){ const rows=it.recentTimings.filter(r=>r.kind===kind); if(rows.length){ %>
+<div><dt><%= label %> (<%= rows.length %>)</dt><dd><%= (rows.reduce((total,r)=>total+r.totalMs,0)/rows.length/60000).toFixed(1) %> мин</dd></div><% }} %></dl>
+<% }else{ %><p class="muted">Замеры появятся после первой завершённой AI-задачи.</p><% } %></section>
+<section class="panel"><h2>Воспроизведение видео</h2><p class="muted">Счётчики с момента запуска приложения. Прерывания браузером при перемотке не считаются ошибками передачи. Время заголовков измерено на сервере, не TTFB браузера.</p><dl class="diagnostic-metrics"><% for(const [name,value] of [['Запросы',it.media.requests],['HTTP Range',it.media.ranges],['Ответы 206',it.media.partial],['Активные',it.media.active],['Завершены',it.media.completed],['Прерваны',it.media.aborted],['Ошибки',it.media.failed],['Из кеша',it.media.optimized],['Оригиналы',it.media.original],['Среднее до заголовков',it.media.averageHeaderMs===null?'—':it.media.averageHeaderMs+' мс'],['Максимум до заголовков',it.media.headerMaxMs+' мс']]){ %><div><dt><%= name %></dt><dd><%= value %></dd></div><% } %></dl></section>
+</main><%~ include('./partials/footer',it) %></body></html>

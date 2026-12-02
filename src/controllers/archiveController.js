@@ -1,3 +1,4 @@
+import {logChange} from '../utils/auditRepository.js'
 /**
  * @file src/controllers/archiveController.js
  * @copyright 2026 Sergey Sergeev
@@ -147,6 +148,7 @@ export async function toggleRecordLock(req, res) {
 
     const result=await dbCollection.updateOne({ id: recId,...liveFilter }, { $set: { isLocked: newLockStatus } })
     if(!result.matchedCount)return res.sendStatus(409)
+    if(result.modifiedCount)await logChange(req,entry.name,[newLockStatus?'Защита включена':'Защита снята'])
     logger.info(`🔒 [MongoDB Lock Toggle] Recording ${recId} lock status updated to: ${newLockStatus}`)
 
     if (global.io) {
