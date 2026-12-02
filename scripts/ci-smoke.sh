@@ -300,7 +300,10 @@ const server=http.createServer(async(req,res)=>{
   assert.match(body,/name="prompt"\r\n\r\nакт-допуск/)
   assert.match(body,/name="vad"\r\n\r\ntrue/)
   res.setHeader('Content-Type','application/json')
-  res.end(JSON.stringify({text:'test',segments:[{start:0,end:1,text:'test'}]}))
+  const segments = body.includes('filename="chunk_000.wav"')
+    ? Array.from({length:6},(_,i)=>({start:i,end:i+1,text:'Одна и та же фраза.'}))
+    : [{start:0,end:1,text:'test'}]
+  res.end(JSON.stringify({text:segments.map(s=>s.text).join(' '),segments}))
  }else if(req.url==='/slow'){
   setTimeout(()=>res.end('{}'),1500)
  }else{res.statusCode=503;res.end('unavailable')}
@@ -315,6 +318,16 @@ const file='/tmp/ci-ai-mock.wav'
 try{
  await fs.writeFile(file,'mock WAV')
  assert.equal((await transcribeAudioChunk(file,{prompt:'акт-допуск',vad:true,vadThreshold:0.5})).text,'test')
+ const {execFileSync} = await import('node:child_process')
+ const {transcribeDirectoryChunks} = await import('./src/services/aiProcessor.js')
+ const dir = await fs.mkdtemp('/tmp/ci-loop-')
+ try {
+   execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','anullsrc=r=16000:cl=mono','-t','6',dir+'/chunk_000.wav'])
+   await fs.writeFile(dir+'/segments.csv','chunk_000.wav,180,186\n')
+   const result = await transcribeDirectoryChunks('ci-loop',dir,[],{settings:{prompt:'акт-допуск',vad:true,vadThreshold:0.5}})
+   assert.deepEqual(result.rawSegments.map(s=>[s.start,s.text]),[[180,'test']])
+   assert.deepEqual((await fs.readdir(dir)).sort(),['chunk_000.wav','segments.csv'])
+ } finally { await fs.rm(dir,{recursive:true,force:true}) }
  await assert.rejects(aiJson('Whisper',url+'/error',{body:'x'}),/HTTP 503/)
  await assert.rejects(aiJson('Whisper',url+'/slow',{body:'x'}),/Whisper request failed/)
 }finally{await fs.rm(file,{force:true});server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
