@@ -9,7 +9,7 @@ import logger from '../utils/logger.js'
 import fs from 'node:fs/promises'
 const db=()=>mongoClient.db(),history=()=>getHistoryCollection()
 const root=()=>process.env.RECORDER_STORAGE_PATH||'/mnt/records/spaces/'
-const aiFields=['transcript','transcriptSegments','rawTranscript','rawTranscriptSegments','editedTranscript','summary','speakerAttribution','transcriptFormatVersion','aiJobSettings','aiRevision','aiProgress','aiStatusError','aiNext','aiPriority','aiMailNext','aiMailStatusError','speakerSummaryStale']
+const aiFields=['diarization','diarizationRequested','diarizationStatus','diarizationError','transcript','transcriptSegments','rawTranscript','rawTranscriptSegments','editedTranscript','summary','speakerAttribution','transcriptFormatVersion','aiJobSettings','aiRevision','aiProgress','aiStatusError','aiNext','aiPriority','aiMailNext','aiMailStatusError','speakerSummaryStale']
 const audit=(id,action,actor,extra={})=>db().collection('retention_audit').insertOne({recordingId:id,action,actor,timestamp:new Date(),...extra})
 export async function requestRemoval(id,kind,actor,{automatic=false}={}){
  if(!['ai','full'].includes(kind))return 'invalid'

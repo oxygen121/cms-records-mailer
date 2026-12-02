@@ -30,20 +30,28 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
 # Throwaway key on disposable CI runner only; container runs as UID 1000.
 chmod 644 certs/server.key certs/server.crt
 docker compose up -d --build --wait --wait-timeout 180
+version_label=$(node -p "'class=\"version-label\">v' + require('./package.json').version + '<'")
 base=https://127.0.0.1:8443
 curl -ksSf "$base/healthz" >/dev/null
 curl -ksSf "$base/login" > "$tmp/login.html"
 test -s "$tmp/login.html"
-grep -q 'class="version-label">v1.1.3' "$tmp/login.html"
+grep -Fq "$version_label" "$tmp/login.html"
+grep -Fq 'Единый вход пока не настроен' "$tmp/login.html"
+if grep -Eq '/admin|type="password"|Панель управления инфраструктурой' "$tmp/login.html"; then exit 1; fi
+test "$(curl -ksS -H "Origin: $base" -d 'username=admin&password=change-me' -o /dev/null -w '%{http_code}' "$base/login")" = 404
+test "$(curl -ksS -d 'username=admin&password=change-me' -o /dev/null -w '%{http_code}' "$base/admin")" = 403
+test "$(curl -ksS -H "Origin: $base" -d 'username=admin&password=invalid' -o "$tmp/denied.html" -w '%{http_code}' "$base/admin")" = 401
+grep -Fq 'Неверный логин или пароль' "$tmp/denied.html"
+curl -ksSf "$base/admin" | grep -F 'action="/admin"' >/dev/null
 curl -ksSf -c "$tmp/cookies" -H "Origin: $base" \
   --data-urlencode 'username=admin' --data-urlencode 'password=change-me' \
-  "$base/login" >/dev/null
-for page in / /archive /audit /my-recordings /operations/queues /operations/diagnostics /operations/ai-settings /operations/retention; do
+  "$base/admin" >/dev/null
+for page in / /archive /audit /my-recordings /operations/queues /operations/performance /operations/diagnostics /operations/ai-settings /operations/retention; do
   code="$(curl -ksS -b "$tmp/cookies" -o "$tmp/page.html" -w '%{http_code}' "$base$page")"
   test "$code" = 200
   test -s "$tmp/page.html"
   grep -q 'class="portal-header"' "$tmp/page.html"
-  grep -q 'class="version-label">v1.1.3' "$tmp/page.html"
+  grep -Fq "$version_label" "$tmp/page.html"
   ! grep -q 'v3.0.0-beta' "$tmp/page.html"
 done
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics")" = 403
@@ -96,6 +104,9 @@ echo 'CMS topology, authenticated diagnostics and XML transport mock OK'
 # Exercise admin-only settings and queue control with disposable records.
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/ai-settings")" = 403
 test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' --data-urlencode 'prompt=акт-допуск' -d 'vadThreshold=0.5' "$base/operations/ai-settings")" = 303
+curl -ksSf -b "$tmp/cookies" "$base/audit" > "$tmp/audit.html"
+grep -Fq 'Локальная учётная запись' "$tmp/audit.html"
+grep -Fq 'Изменён словарь Whisper' "$tmp/audit.html"
 curl -ksSf -b "$tmp/cookies" "$base/operations/ai-settings" | grep -q 'акт-допуск'
 docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
 db.history.insertOne({id:'ci-control',name:'CI queue',aiStatus:'pending',aiAttempts:0,timestamp:new Date(),mailStatus:'skipped'})
@@ -165,6 +176,9 @@ assert.equal(missing.confName,'CDR title');assert.equal(missing.ownerMissing,tru
 process.exit(0)
 JS
 echo 'Attributed export, manual metadata and temporary coSpace fallback OK'
+# Optional diarization remains off in the base Compose; endpoint is admin-only.
+test "$(curl -ksS -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base/operations/queues/ci-speakers/diarize")" = 403
+test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base/operations/queues/ci-speakers/diarize")" = 409
 # Render existing Markdown without regenerating AI. Preserve raw exports.
 docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
 db.history.insertOne({id:'ci-minutes',name:'CI minutes',timestamp:new Date(),time:'30.11.2026',duration:'00:05:00',isLocked:true,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',summary:'## Протокол\n\n**1. Решения:**\n* Важный **текст**\n* <img src=x onerror=alert(1)>\n\n**2. Поручения:**\n3. Проверить\n4. Согласовать',transcript:'Исходная расшифровка'})
@@ -179,6 +193,9 @@ grep -Fq '<ol start="3">' "$tmp/minutes.html"
 grep -Fq 'id="minutes-raw"' "$tmp/minutes.html"
 grep -Fq 'data-minutes-mode="formatted"' "$tmp/minutes.html"
 grep -Fq 'id="minutes-expand"' "$tmp/minutes.html"
+if [[ "${CI_BROWSER_MINUTES:-0}" == 1 ]]; then
+  python scripts/check-minutes-browser.py "$base" "$tmp/cookies"
+fi
 curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-minutes/export/summary.txt" > "$tmp/minutes.txt"
 grep -Fxq '**1. Решения:**' "$tmp/minutes.txt"
 grep -Fxq '* <img src=x onerror=alert(1)>' "$tmp/minutes.txt"
@@ -264,6 +281,10 @@ JS
 # Russian UI ignores browser and old cookies; log viewer is admin only.
 curl -ksSf -b "$tmp/cookies" -H 'Accept-Language: en-US' "$base/operations/diagnostics" > "$tmp/diag-ru.html"
 grep -q 'Журнал приложения' "$tmp/diag-ru.html"
+test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/performance")" = 403
+curl -ksSf -b "$tmp/cookies" "$base/operations/performance" > "$tmp/performance.html"
+for label in 'Загрузка CPU' 'Занятая память' 'Успешные попытки задач' 'Попытки с ошибкой' 'Время обработки AI'; do grep -Fq "$label" "$tmp/performance.html"; done
+if grep -Fq 'Время обработки AI' "$tmp/diag-ru.html"; then exit 1; fi
 grep -q 'Компоненты' "$tmp/diag-ru.html"
 ! grep -q 'language-menu' "$tmp/diag-ru.html"
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics/logs")" = 403
@@ -293,7 +314,10 @@ const server=http.createServer(async(req,res)=>{
   assert.match(body,/name="prompt"\r\n\r\nакт-допуск/)
   assert.match(body,/name="vad"\r\n\r\ntrue/)
   res.setHeader('Content-Type','application/json')
-  res.end(JSON.stringify({text:'test',segments:[{start:0,end:1,text:'test'}]}))
+  const segments = body.includes('filename="chunk_000.wav"')
+    ? Array.from({length:6},(_,i)=>({start:i,end:i+1,text:'Одна и та же фраза.'}))
+    : [{start:0,end:1,text:'test'}]
+  res.end(JSON.stringify({text:segments.map(s=>s.text).join(' '),segments}))
  }else if(req.url==='/slow'){
   setTimeout(()=>res.end('{}'),1500)
  }else{res.statusCode=503;res.end('unavailable')}
@@ -308,9 +332,28 @@ const file='/tmp/ci-ai-mock.wav'
 try{
  await fs.writeFile(file,'mock WAV')
  assert.equal((await transcribeAudioChunk(file,{prompt:'акт-допуск',vad:true,vadThreshold:0.5})).text,'test')
+ const {execFileSync} = await import('node:child_process')
+ const {transcribeDirectoryChunks} = await import('./src/services/aiProcessor.js')
+ const dir = await fs.mkdtemp('/tmp/ci-loop-')
+ try {
+   execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','anullsrc=r=16000:cl=mono','-t','6',dir+'/chunk_000.wav'])
+   await fs.writeFile(dir+'/segments.csv','chunk_000.wav,180,186\n')
+   const result = await transcribeDirectoryChunks('ci-loop',dir,[],{settings:{prompt:'акт-допуск',vad:true,vadThreshold:0.5}})
+   assert.deepEqual(result.rawSegments.map(s=>[s.start,s.text]),[[180,'test']])
+   assert.deepEqual((await fs.readdir(dir)).sort(),['chunk_000.wav','segments.csv'])
+ } finally { await fs.rm(dir,{recursive:true,force:true}) }
  await assert.rejects(aiJson('Whisper',url+'/error',{body:'x'}),/HTTP 503/)
  await assert.rejects(aiJson('Whisper',url+'/slow',{body:'x'}),/Whisper request failed/)
 }finally{await fs.rm(file,{force:true});server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
 JS
 docker compose exec -T app node scripts/check-email-templates.js
 echo "Docker startup, MongoDB health, login, operations pages, email templates and AI HTTP mock OK"
+
+# Exercise the configured public SSO page without contacting an identity provider.
+sed -i -e 's|^OIDC_ISSUER=.*|OIDC_ISSUER=https://sso.example.test/realms/ci|' \
+  -e 's|^OIDC_CLIENT_ID=.*|OIDC_CLIENT_ID=ci|' -e 's|^OIDC_CLIENT_SECRET=.*|OIDC_CLIENT_SECRET=ci-disposable|' .env
+docker compose up -d --wait --no-deps app
+curl -ksSf -L "$base/" > "$tmp/sso.html"
+grep -Fq 'href="/auth/oidc"' "$tmp/sso.html"
+grep -Fq 'Единый вход (SSO)' "$tmp/sso.html"
+if grep -Eq '/admin|<form|Панель управления инфраструктурой' "$tmp/sso.html"; then exit 1; fi

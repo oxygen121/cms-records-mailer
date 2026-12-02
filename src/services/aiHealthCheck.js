@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import {diarizationHealth} from './diarizationClient.js'
 import logger from '../utils/logger.js'
 import {configuredWhisper,reportedLlama} from '../utils/aiModelInfo.js'
 const enabled=process.env.AI_ENABLED==='true'
@@ -29,6 +30,7 @@ async function check(io){
     }catch{}
    })()
   ])
+  aiStatusState.pyannote=await diarizationHealth()
   io?.emit('update_ai_health',aiStatusState)
  }finally{busy=false}
 }

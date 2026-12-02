@@ -1,0 +1,9 @@
+.perf-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:16px; }
+.perf-card { min-width:0; margin:0; }
+.perf-card h2 { font-size:1.1rem; }
+.perf-card strong { font-size:1.75rem; font-variant-numeric:tabular-nums; }
+.perf-card svg { display:block; width:100%; height:96px; }
+.perf-card path { fill:none; vector-effect:non-scaling-stroke; }
+.perf-gridline { stroke:var(--line); }
+.perf-series { stroke:var(--accent); stroke-width:2; }
+.perf-axis { display:flex; justify-content:space-between; color:var(--muted); font-size:.8rem; }

@@ -111,3 +111,24 @@ body.portal{min-height:100vh;display:flex;flex-direction:column;font-size:15px;l
 .cms-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:15px}
 .cms-panel-heading h2{margin-bottom:6px}.cms-panel-heading p,#cms-refresh-state{font-size:12px;margin:6px 0 0}
 @media(max-width:480px){.cms-node-card{padding:12px}.cms-service{align-items:flex-start}.cms-state{max-width:45%}}
+
+/* Recording covers retain their palette between visits. */
+.record-visual.cover-0{background:radial-gradient(ellipse at 75% 15%,#347687,transparent 58%),linear-gradient(115deg,#112c41,#205466)}
+.record-visual.cover-1{background:repeating-linear-gradient(135deg,transparent 0 16px,#ffffff08 17px 18px),linear-gradient(115deg,#302841,#794265)}
+.record-visual.cover-2{background:radial-gradient(ellipse at 30% 110%,#417e64,transparent 65%),linear-gradient(135deg,#102825,#26625a)}
+.record-visual.cover-3{background:repeating-radial-gradient(ellipse at 90% 50%,transparent 0 18px,#ffffff0c 19px 21px),linear-gradient(115deg,#26284a,#515e99)}
+#meeting-minutes{scroll-margin-top:5rem}
+
+.cover-link{color:inherit;text-decoration:none}
+.cover-link::after{content:"";position:absolute;inset:0}
+.record-visual:has(.cover-link){isolation:isolate}
+.record-visual .cover-link{position:static}
+.record-visual small{pointer-events:none}
+.record-card:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+#minutes-close[hidden]{display:none}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+ .record-card,.cover-link span,.record-actions .button{transition:transform .16s ease,box-shadow .16s ease}
+ .record-card:hover{transform:translateY(-2px);box-shadow:0 6px 20px #0002}
+ .record-visual:hover .cover-link span{display:inline-block;transform:scale(1.12)}
+ .record-actions .button:active{transform:translateY(1px)}
+}

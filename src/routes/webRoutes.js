@@ -8,7 +8,7 @@
 
 import express from 'express'
 import { renderDashboard, renderArchive, resendMail, toggleRecordLock, getRecordAiData } from '../controllers/archiveController.js'
-import { renderLogin, handleLogin, handleLogout } from '../controllers/authController.js'
+import { renderLogin, renderAdminLogin, handleLogin, handleLogout } from '../controllers/authController.js'
 import { renderAuditLog } from '../controllers/auditController.js'
 
 const router = express.Router()
@@ -34,7 +34,8 @@ function sessionAuthMiddleware(req, res, next) {
 
 // --- Authentication routes ---
 router.get('/login', renderLogin)
-router.post('/login', handleLogin)
+router.get('/admin', renderAdminLogin)
+router.post('/admin', handleLogin)
 router.get('/logout', handleLogout)
 
 // --- Protected Web UI views ---

@@ -1,5 +1,5 @@
 import { getHistoryCollection, mongoClient } from '../utils/db.js'
-import { logFileAccess } from '../utils/auditRepository.js'
+import { logFileAccess, auditIdentity, logChange } from '../utils/auditRepository.js'
 import { oidcEnabled } from '../services/oidc.js'
 import { resolveMedia } from '../cdrProcessor.js'
 import { authorized,normalizeEmail,escapeRegex } from '../utils/recordingAccess.js'
@@ -35,7 +35,7 @@ export async function recordingPage(req,res,next){
  entry.transcript=recordingTranscript(entry)
  let playback={state:'unavailable',key:null}
  if(!entry.videoDeletedAt)try{playback=await playbackVariant(await resolveMedia(entry.coSpaceId,entry.fileName))}catch{}
- res.render('recording',{entry,playback,summaryHtml:renderMeetingMarkdown(entry.summary),formatTimecode,participantLabels:participantLabels(entry.participants,entry.speakerIntervals||[])})
+ res.render('recording',{entry,playback,diarizationEnabled:process.env.PYANNOTE_ENABLED==='true',summaryHtml:renderMeetingMarkdown(entry.summary),formatTimecode,participantLabels:participantLabels(entry.participants,entry.speakerIntervals||[])})
 }
 export async function serveRecording(req,res,next){
  const started=performance.now()
@@ -52,7 +52,7 @@ export async function serveRecording(req,res,next){
  res.set('Cache-Control','private, no-store');res.type('video/mp4')
  if(download)res.attachment(entry.fileName)
  const range=req.headers.range||''
- if(!range||range.startsWith('bytes=0-'))await logFileAccess({coSpaceId:entry.coSpaceId,fileName:entry.fileName,confName:entry.name,ip:req.ip,action:download?'download':'view',actor:req.session.user?.email||'local-admin'})
+ if(!range||range.startsWith('bytes=0-'))await logFileAccess({coSpaceId:entry.coSpaceId,fileName:entry.fileName,confName:entry.name,ip:req.ip,action:download?'download':'view',...auditIdentity(req)})
  sendMedia(req,res,next,file,{source:lease?'optimized':'original',release:lease?.release,started})
 }
 export async function myRecordings(req,res){
@@ -62,7 +62,7 @@ export async function myRecordings(req,res){
  const q=typeof req.query.q==='string'?req.query.q.trim().slice(0,100):''
  if(q)filter.name={$regex:escapeRegex(q),$options:'i'}
  const page=Math.max(1,Math.min(10000,parseInt(req.query.page,10)||1))
- const [entries,total]=await Promise.all([db.find(filter,{projection:{id:1,name:1,duration:1,time:1,aiStatus:1,fileSize:1,videoDeletedAt:1}}).sort({timestamp:-1}).skip((page-1)*24).limit(24).toArray(),db.countDocuments(filter)])
+ const [entries,total]=await Promise.all([db.find(filter,{projection:{id:1,name:1,duration:1,time:1,aiStatus:1,fileSize:1,videoDeletedAt:1,hasSummary:{$and:[{$eq:[{$type:'$summary'},'string']},{$ne:['$summary','']},{$eq:[{$ifNull:['$aiDeletedAt',null]},null]}]}}}).sort({timestamp:-1}).skip((page-1)*24).limit(24).toArray(),db.countDocuments(filter)])
  res.render('my-recordings',{entries,total,page,q,pages:Math.max(1,Math.ceil(total/24))})
 }
 export async function exportRecording(req,res){
@@ -81,7 +81,9 @@ export async function updateAccess(req,res){
  const email=normalizeEmail(req.body.email)
  if(!email||!['grant','revoke'].includes(req.body.action))return res.status(400).send('Invalid email or action')
  const op=req.body.action==='grant'?{$addToSet:{accessEmails:email}}:{$pull:{accessEmails:email}}
- await getHistoryCollection().updateOne({id:entry.id,...liveFilter},op)
+ const result=await getHistoryCollection().updateOne({id:entry.id,...liveFilter},op)
+ if(!result.matchedCount)return res.sendStatus(409)
+ if(result.modifiedCount)await logChange(req,entry.name,[req.body.action==='grant'?'Предоставлен доступ: '+email:'Отозван доступ: '+email])
  await mongoClient.db().collection('access_changes').insertOne({recordingId:entry.id,actor:req.session.user?.email||'local-admin',email,action:req.body.action,timestamp:new Date()})
  res.redirect(303,'/recordings/'+encodeURIComponent(entry.id))
 }
@@ -113,6 +115,7 @@ export async function updateMetadata(req,res){
  }else return res.sendStatus(400)
  const update=await getHistoryCollection().updateOne({...filter,name:entry.name,recipient:entry.recipient??null},{$set:set,...(email?{$addToSet:{accessEmails:email}}:{})})
  if(!update.matchedCount)return res.status(409).send('Дождитесь завершения заданий или обновите страницу')
+ if(update.modifiedCount)await logChange(req,entry.name,[...(set.name?['Название: '+set.name]:[]),...(email?['Владелец: '+email]:[])])
  await mongoClient.db().collection('access_changes').insertOne({recordingId:entry.id,actor:req.session.user?.email||'local-admin',action:'metadata-'+action,...(email?{email}:{}),timestamp:new Date()})
  res.redirect(303,'/recordings/'+encodeURIComponent(entry.id))
 }

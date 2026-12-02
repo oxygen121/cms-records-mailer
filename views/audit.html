@@ -9,7 +9,7 @@
 
 <!-- Page header and back-to-dashboard navigation -->
 <div class="page-heading">
-  <div><div class="eyebrow">БЕЗОПАСНОСТЬ</div><h1><%= it.t('audit.title') %></h1><p class="muted">История просмотров и скачиваний записей.</p></div>
+  <div><div class="eyebrow">БЕЗОПАСНОСТЬ</div><h1><%= it.t('audit.title') %></h1><p class="muted">Просмотры, скачивания и изменения настроек портала.</p></div>
   <a href="/" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"> <i class="fa-solid fa-arrow-left mr-1.5"></i><%= it.t('audit.back') %> </a>
 </div>
 
@@ -20,31 +20,34 @@
       <thead class="bg-slate-50/80 dark:bg-slate-950/50 text-xs uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800">
         <tr>
           <th class="px-4 py-3 font-semibold w-1/5"><%= it.t('audit.colDate') %></th>
+          <th>Пользователь</th>
           <th class="px-4 py-3 font-semibold w-1/6"><%= it.t('audit.colIp') %></th>
           <th class="px-4 py-3 font-semibold w-1/6"><%= it.t('audit.colAction') %></th>
-          <th class="px-4 py-3 font-semibold"><%= it.t('audit.colFile') %></th>
+          <th class="px-4 py-3 font-semibold">Запись или настройка</th>
         </tr>
       </thead>
       <tbody id="audit-table-body" class="divide-y divide-slate-200/70 dark:divide-slate-800/70">
         <% if (it.logs && it.logs.length > 0) { %> <% it.logs.forEach(log => { %>
         <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
           <td class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap"><%= log.timeText %></td>
+          <td><strong><%= log.actorType==='guest'||(!log.actorType&&log.actor==='guest')?'Гость':log.actorName||log.actor||'Не указан' %></strong>
+            <% if(log.actorType==='sso'){ %><div><%= log.actor %> · SSO</div><% }else if(log.actorType==='local'){ %><div>Локальная учётная запись</div><% } %></td>
           <td class="px-4 py-3 font-mono text-xs text-slate-800 dark:text-slate-200 whitespace-nowrap"><%= log.ip %></td>
           <td class="px-4 py-3 whitespace-nowrap">
-            <% if (log.action === 'download') { %>
+            <% if(log.action==='change'){ %>Изменение<% }else if (log.action === 'download') { %>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-500/10 dark:text-blue-300 dark:border-blue-500/30"> <i class="fa-solid fa-cloud-arrow-down"></i><%= it.t('audit.download') %> </span>
             <% } else { %>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30"> <i class="fa-solid fa-play"></i><%= it.t('audit.view') %> </span>
             <% } %>
           </td>
           <td class="px-4 py-3">
-            <div class="font-semibold text-slate-900 dark:text-white text-xs"><%= log.confName %></div>
-            <div class="text-[11px] font-mono text-slate-400 mt-0.5"><%= log.fileName %></div>
+            <div class="font-semibold text-slate-900 dark:text-white text-xs"><%= log.target||log.confName %></div>
+            <div class="text-[11px] font-mono text-slate-400 mt-0.5"><%= log.fileName||'' %><% for(const detail of log.details||[]){ %><div><%= detail %></div><% } %></div>
           </td>
         </tr>
         <% }) %> <% } else { %>
         <tr>
-          <td colspan="4" class="px-4 py-8 text-center text-xs text-slate-400"><%= it.t('audit.empty') %></td>
+          <td colspan="5" class="px-4 py-8 text-center text-xs text-slate-400"><%= it.t('audit.empty') %></td>
         </tr>
         <% } %>
       </tbody>

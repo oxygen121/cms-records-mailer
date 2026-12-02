@@ -10,8 +10,9 @@ export async function loadRetention(){
  return retentionPolicy()
 }
 export async function saveRetention(settings){
- await mongoClient.db().collection('app_settings').updateOne({_id:'retention'},{$set:{settings,updated:new Date()}},{upsert:true})
+ const previous = await mongoClient.db().collection('app_settings').findOneAndUpdate({_id:'retention'},{$set:{settings,updated:new Date()}},{upsert:true,returnDocument:'before'})
  current={...settings}
+ return {...defaults,...previous?.settings}
 }
 export async function syncServiceTtl(p=retentionPolicy()){
  const db=mongoClient.db()

@@ -27,13 +27,15 @@ import {listenerUrls} from './src/utils/listenerUrls.js'
 import { handleCdrRecord, startCdrWorker } from './src/cdrProcessor.js'
 import { startCmsEvents } from './src/services/cmsEvents.js'
 import { startDurableWorkers } from './src/services/durableWorkers.js'
+import {performancePage} from './src/controllers/performanceController.js'
+import {startPerformance} from './src/services/performance.js'
 import {startMediaMaintenance} from './src/services/faststart.js'
 import {loadRetention} from './src/services/retentionSettings.js'
 import {startRetention} from './src/services/retention.js'
 import {diagnosticLogs} from './src/controllers/logController.js'
 import {retentionPage,updateRetention,deletionPage,deleteRecords,recoverJob,bulkProtection} from './src/controllers/retentionController.js'
 import { dbReady, isMongoAlive,getHistoryCollection } from './src/utils/db.js'
-import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers, clearMediaCache, cmsDiagnostics } from './src/controllers/operationsController.js'
+import { queuesPage, retryJob, diagnosticsPage, checkSmtp, testMail, controlAiJob, aiSettingsPage, updateAiSettings, reattributeSpeakers, clearMediaCache, cmsDiagnostics, queueDiarization } from './src/controllers/operationsController.js'
 import { changeGuest, guestMedia } from './src/controllers/guestController.js'
 import webRoutes from './src/routes/webRoutes.js'
 import { beginOidc, finishOidc, oidcEnabled } from './src/services/oidc.js'
@@ -127,8 +129,10 @@ app.get('/operations/queues', queuesPage)
 app.post('/operations/queues/:id/retry', retryJob)
 app.post('/operations/queues/:id/control', controlAiJob)
 app.post('/operations/queues/:id/reattribute', reattributeSpeakers)
+app.post('/operations/queues/:id/diarize', queueDiarization)
 app.get('/operations/ai-settings', aiSettingsPage)
 app.post('/operations/ai-settings', updateAiSettings)
+app.get('/operations/performance',performancePage)
 app.get('/operations/diagnostics', diagnosticsPage)
 app.get('/operations/diagnostics/cms', cmsDiagnostics)
 app.get('/operations/diagnostics/logs', diagnosticLogs)
@@ -186,6 +190,7 @@ await dbReady
 await loadRetention()
 await startCmsEvents()
 await startCdrWorker(global.io)
+startPerformance()
 await startDurableWorkers(global.io)
 startMediaMaintenance()
 await startRetention(global.io)

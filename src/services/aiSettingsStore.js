@@ -7,5 +7,6 @@ export async function getAiSettings(){
  return {...defaultAiSettings(),...(row?.settings||{})}
 }
 export async function saveAiSettings(settings){
- await collection().updateOne({_id:'ai'},{$set:{settings,updated:new Date()}},{upsert:true})
+ const previous = await collection().findOneAndUpdate({_id:'ai'},{$set:{settings,updated:new Date()}},{upsert:true,returnDocument:'before'})
+ return {...defaultAiSettings(),...previous?.settings}
 }

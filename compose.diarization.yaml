@@ -1,0 +1,32 @@
+services:
+  app:
+    networks: [default, diarization]
+  pyannote:
+    build: ./diarization
+    init: true
+    restart: unless-stopped
+    networks: [diarization]
+    environment:
+      PYANNOTE_THREADS: ${PYANNOTE_THREADS:-6}
+      HF_HUB_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      PYANNOTE_METRICS_ENABLED: "0"
+      HOME: /tmp
+    volumes:
+      - type: bind
+        source: ${PYANNOTE_MODEL_PATH:-./models/pyannote-community-1}
+        target: /model
+        read_only: true
+        bind:
+          create_host_path: false
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+networks:
+  diarization:
+    internal: true
