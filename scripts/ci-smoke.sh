@@ -181,7 +181,7 @@ test "$(curl -ksS -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base
 test "$(curl -ksS -b "$tmp/cookies" -H "Origin: $base" -o /dev/null -w '%{http_code}' -d '' "$base/operations/queues/ci-speakers/diarize")" = 409
 # Render existing Markdown without regenerating AI. Preserve raw exports.
 docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
-db.history.insertOne({id:'ci-minutes',name:'CI minutes',timestamp:new Date(),time:'30.11.2026',duration:'00:05:00',isLocked:true,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',summary:'## Протокол\n\n**1. Решения:**\n* Важный **текст**\n* <img src=x onerror=alert(1)>\n\n**2. Поручения:**\n3. Проверить\n4. Согласовать',transcript:'Исходная расшифровка'})
+db.history.insertOne({id:'ci-minutes',name:'CI minutes',timestamp:new Date(),time:'30.11.2026',duration:'00:05:00',aiTiming:{kind:'full',finished:new Date(),totalMs:200000,stages:{}},isLocked:true,aiStatus:'done',mailStatus:'skipped',aiMailStatus:'skipped',summary:'## Протокол\n\n**1. Решения:**\n* Важный **текст**\n* <img src=x onerror=alert(1)>\n\n**2. Поручения:**\n3. Проверить\n4. Согласовать',transcript:'Исходная расшифровка'})
 JS
 curl -ksSf -b "$tmp/cookies" "$base/recordings/ci-minutes" > "$tmp/minutes.html"
 grep -Fq '<h3>Протокол</h3>' "$tmp/minutes.html"
@@ -208,8 +208,15 @@ fixture="$tmp/spaces/11111111-1111-1111-1111-111111111111/sample.mp4"
 docker compose exec -T app ffmpeg -nostdin -v error -f lavfi -i 'testsrc2=size=160x90:rate=15' -f lavfi -i 'sine=frequency=440:sample_rate=48000' -t 3 -c:v libx264 -pix_fmt yuv420p -g 15 -c:a aac -movflags +empty_moov+frag_keyframe -f mp4 pipe:1 > "$fixture"
 chmod 644 "$fixture"
 docker compose exec -T mongodb sh -c 'exec mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin cms_recorder' <<'JS'
-db.history.insertOne({id:'ci-media',name:'CI media',coSpaceId:'11111111-1111-1111-1111-111111111111',fileName:'sample.mp4',timestamp:new Date(),aiStatus:'skipped',mailStatus:'skipped'})
+db.history.insertOne({id:'ci-media',name:'CI media',aiTiming:{kind:'full',finished:new Date(),totalMs:6000,stages:{}},coSpaceId:'11111111-1111-1111-1111-111111111111',fileName:'sample.mp4',timestamp:new Date(),aiStatus:'skipped',mailStatus:'skipped'})
 JS
+for attempt in {1..12}; do
+  curl -ksSf -b "$tmp/cookies" "$base/operations/performance" > "$tmp/speed.html"
+  if grep -Fq '00:00:03' "$tmp/speed.html"; then break; fi
+  sleep 1
+done
+grep -Fq '00:00:03' "$tmp/speed.html"
+grep -Fq '1,5×</b>' "$tmp/speed.html"
 media="$base/recordings/ci-media/media"
 curl -ksSf -b "$tmp/cookies" -H 'Range: bytes=0-31' -D "$tmp/range.h" "$media" > "$tmp/range.bin"
 grep -qi '^HTTP/.* 206' "$tmp/range.h"
@@ -285,6 +292,7 @@ test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/performance")
 curl -ksSf -b "$tmp/cookies" "$base/operations/performance" > "$tmp/performance.html"
 for label in 'Загрузка CPU' 'Занятая память' 'Успешные попытки задач' 'Попытки с ошибкой' 'Время обработки AI'; do grep -Fq "$label" "$tmp/performance.html"; done
 if grep -Fq 'Время обработки AI' "$tmp/diag-ru.html"; then exit 1; fi
+grep -Fq 'Провайдер входа (OIDC IdP)' "$tmp/diag-ru.html"
 grep -q 'Компоненты' "$tmp/diag-ru.html"
 ! grep -q 'language-menu' "$tmp/diag-ru.html"
 test "$(curl -ksS -o /dev/null -w '%{http_code}' "$base/operations/diagnostics/logs")" = 403

@@ -1,3 +1,4 @@
+import {measureDuration} from './mediaDuration.js'
 import {countTask} from './performance.js'
 // SPDX-License-Identifier: Apache-2.0
 import { getHistoryCollection, dbReady, getLatestHistory, mongoClient } from '../utils/db.js'
@@ -61,6 +62,7 @@ export async function startDurableWorkers(io) {
     await sendRecordingEmail(row.recipient,row.path,row.name,row.ownerMissing,row.duration,row.userName || 'Colleague',row.fileSize,row.path+'?download=1')
   },'success',io)
   const ai=worker('aiStatus','aiAttempts','aiNext',{aiDeletedAt:{$exists:false},videoDeletedAt:{$exists:false}},async row=>{
+    void measureDuration(row)
     const started=performance.now()
     const stages={}
     async function measure(stage,work){

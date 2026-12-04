@@ -34,3 +34,13 @@ with webdriver.Chrome(options=options) as browser:
             assert browser.find_element(By.ID, "minutes-formatted").is_displayed()
             browser.find_element(By.ID, "minutes-close").click()
             assert "minutes-expanded" not in grid.get_attribute("class").split()
+
+    browser.get(base + "/operations/performance")
+    for width in [1440, 900, 390]:
+        browser.set_window_size(width, 900)
+        assert browser.execute_script("""
+            const box = selector => document.querySelector(selector).getBoundingClientRect()
+            return document.documentElement.scrollWidth <= innerWidth &&
+                box('.speed-panel').top - box('.perf-grid').bottom >= 16 &&
+                box('.speed-panel + .panel').top - box('.speed-panel').bottom >= 16
+        """), width

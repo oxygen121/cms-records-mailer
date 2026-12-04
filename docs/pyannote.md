@@ -1,6 +1,6 @@
 # Pyannote Community-1
 
-Инструкция для CMS Records v1.2.6. Обработка CPU, без облачного inference, без GPU и без доступа к NFS у сервиса. Модель CC BY 4.0, библиотека pyannote.audio — отдельная лицензия. Ознакомьтесь с условиями Hugging Face и внутренними правилами обработки записей. Сопоставление имён приблизительное, не голосовая аутентификация.
+Инструкция для CMS Records v1.2.7. Обработка CPU, без облачного inference, без GPU и без доступа к NFS у сервиса. Модель CC BY 4.0, библиотека pyannote.audio — отдельная лицензия. Ознакомьтесь с условиями Hugging Face и внутренними правилами обработки записей. Сопоставление имён приблизительное, не голосовая аутентификация.
 
 ## Подготовка модели
 
@@ -52,8 +52,8 @@ docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml up
 Выполняйте из каталога действующей установки после завершения AI-задач и резервного копирования. Сохраните рабочий .env. Если меняли diarization/Dockerfile для исправления доступа к server.py, проверьте git diff и сохраните эту правку командой `git stash push -- diarization/Dockerfile`. В релизе файл уже копируется с правами 0644. Загруженную модель можно использовать повторно.
 
 ~~~bash
-git fetch origin tag v1.2.6 &&
-git switch --detach v1.2.6 &&
+git fetch origin tag v1.2.7 &&
+git switch --detach v1.2.7 &&
 docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml up -d --build --no-deps app pyannote
 docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml ps
 docker compose -f compose.yaml -f compose.ai.yaml -f compose.diarization.yaml logs --tail=80 app pyannote

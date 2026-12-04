@@ -23,10 +23,44 @@
 <path d="M4 4H596 M4 50H596 M4 96H596" class="perf-gridline"/><path d="<%= path %>" class="perf-series"/></svg>
 <div class="perf-axis"><span><%= clock(firstTime) %></span><span><%= clock(lastTime) %></span></div>
 <% }else{ %><p class="muted">Ожидание замеров</p><% } %></section><% } %></div>
-<section class="panel diagnostic-compact"><h2>Время обработки AI</h2>
-<% if(it.recentTimings.length){ %><p class="muted">Средняя длительность по виду задачи. Записей в выборке: <%= it.recentTimings.length %>.</p>
-<dl class="service-status-list"><% for(const [kind,label] of [['full','Обработка с распознаванием'],['resume','По готовой расшифровке'],['diarization','Диаризация по запросу']]){ const rows=it.recentTimings.filter(r=>r.kind===kind); if(rows.length){ %>
-<div><dt><%= label %> (<%= rows.length %>)</dt><dd><%= (rows.reduce((total,r)=>total+r.totalMs,0)/rows.length/60000).toFixed(1) %> мин</dd></div><% }} %></dl>
-<% }else{ %><p class="muted">Замеры появятся после первой завершённой AI-задачи.</p><% } %></section>
+<section class="panel speed-panel">
+<h2>Время обработки AI</h2>
+<p class="muted">1× — обработка в реальном времени. При 0,5× час записи занимает два часа, при 1,5× — 40 минут.</p>
+<% const fmt = value => value.toLocaleString('ru-RU',{maximumSignificantDigits:3});
+const duration = ms => {
+  if (!ms) return '—'
+  if (ms<1000) return Math.round(ms)+' мс'
+  const sec=Math.round(ms/1000)
+  return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(v=>String(v).padStart(2,'0')).join(':')
+}; %>
+<% if(!it.ready){ %><p role="status">Уточняем длительность MP4. Обновите страницу через несколько секунд.</p><% } %>
+<% if(!it.groups.length){ %><p>Замеры появятся после первой завершённой AI-задачи.</p><% }else{ %>
+<p class="muted">До 20 последних записей. Для каждой учитывается последний успешный запуск без ожидания в очереди. Скорость равна суммарной длительности записей, делённой на время их обработки.</p>
+<% } %>
+<% for(const group of it.groups){ %>
+<article class="speed-group">
+<h3><%= group.title %></h3>
+<div class="speed-summary">
+<div>Скорость обработки<strong><%= group.speed ? fmt(group.speed)+'×' : '—' %></strong></div>
+<div>На час записи<strong><%= duration(group.speed ? 3600000/group.speed : null) %></strong></div>
+<div>Среднее время задачи<strong><%= duration(group.average) %></strong></div>
+<div>Учтено в скорости<strong><%= group.count %> из <%= group.items.length %></strong></div>
+</div>
+<p class="muted">Вертикальная отметка — 1×. Шкала до <%= group.scale %>×. Время указано в формате чч:мм:сс.</p>
+<% for(const item of group.items){ %>
+<div class="speed-row">
+<div><b><%= item.name %></b><small><%= new Date(item.finished).toLocaleString('ru-RU') %></small></div>
+<div>Запись <%= item.estimated?'≈ ':'' %><%= duration(item.duration) %></div>
+<div>Обработка <%= duration(item.time) %></div>
+<div class="speed-bar">
+<svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true">
+<rect y="6" width="400" height="8" rx="4" fill="var(--line)"/>
+<rect y="6" width="<%= 400*(item.speed||0)/group.scale %>" height="8" rx="4" fill="var(--accent)"/>
+<rect x="<%= 400/group.scale %>" width="2" height="20" fill="var(--ink)"/>
+</svg><b><%= item.speed ? fmt(item.speed)+'×' : '—' %></b></div>
+</div><% } %>
+<% if(group.items.some(item=>item.estimated)){ %><small>≈ Длительность взята из карточки записи, скорость приблизительная.</small><% } %>
+<% if(group.count<group.items.length){ %><small>Записи без длительности учитываются только в среднем времени задачи.</small><% } %>
+</article><% } %></section>
 <section class="panel"><h2>Воспроизведение видео</h2><p class="muted">Счётчики с момента запуска приложения. Прерывания браузером при перемотке не считаются ошибками передачи. Время заголовков измерено на сервере, не TTFB браузера.</p><dl class="diagnostic-metrics"><% for(const [name,value] of [['Запросы',it.media.requests],['HTTP Range',it.media.ranges],['Ответы 206',it.media.partial],['Активные',it.media.active],['Завершены',it.media.completed],['Прерваны',it.media.aborted],['Ошибки',it.media.failed],['Из кеша',it.media.optimized],['Оригиналы',it.media.original],['Среднее до заголовков',it.media.averageHeaderMs===null?'—':it.media.averageHeaderMs+' мс'],['Максимум до заголовков',it.media.headerMaxMs+' мс']]){ %><div><dt><%= name %></dt><dd><%= value %></dd></div><% } %></dl></section>
 </main><%~ include('./partials/footer',it) %></body></html>
