@@ -132,3 +132,19 @@ body.portal{min-height:100vh;display:flex;flex-direction:column;font-size:15px;l
  .record-visual:hover .cover-link span{display:inline-block;transform:scale(1.12)}
  .record-actions .button:active{transform:translateY(1px)}
 }
+
+/* Keep the recording light and REC together even beside long conference paths. */
+#active-recordings-body td:nth-child(4) {
+  width: 1%;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+#active-recordings-body td:nth-child(4) > span {
+  min-width: max-content;
+  white-space: nowrap;
+  gap: 6px;
+  vertical-align: middle;
+}
+#active-recordings-body td:nth-child(4) > span > span {
+  flex-shrink: 0;
+}
